@@ -1,0 +1,65 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+internal sealed class SpotifyAccess
+{
+    public string client { get; set; }
+    public string refresh { get; set; }
+    public class Match
+    {
+        public string name { get; set; }
+        public string id { get; set; }
+        public string type { get; set; }
+        public Match[] artists { get; set; }
+        public Match owner { get; set; }
+        public string display_name {get;set;}
+        public string Label { get { return name + (artists!=null?" · "+String.Join(", ",artists.Select(x=>x.name)):
+            owner!=null?" · "+owner.display_name:""); } }
+    }
+    public class Page { public Match[] items {get;set;} }
+    public static List<Match> Decode(string text,string kind)
+    {
+        var data=new JavaScriptSerializer{MaxJsonLength=16777216}.Deserialize<Dictionary<string,Page>>(text);
+        return data[kind+"s"].items.Where(x=>x!=null && x.type==kind && !String.IsNullOrEmpty(x.name)
+            && Regex.IsMatch(x.id??"","^[a-zA-Z0-9]+$")).ToList();
+    }
+    public static SpotifyAccess Load(string path)
+    {
+        var bytes=ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser);
+        return new JavaScriptSerializer().Deserialize<SpotifyAccess>(Encoding.UTF8.GetString(bytes));
+    }
+    string Exchange(string grant,string path)
+    {
+        string raw=GoogleCalendar.Post("https://accounts.spotify.com/api/token","client_id="+Uri.EscapeDataString(client)+"&"+grant,null);
+        var response=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(raw);
+        if(response.ContainsKey("refresh_token"))
+        {
+            refresh=(string)response["refresh_token"];
+            if(String.IsNullOrEmpty(refresh))throw new InvalidDataException();
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            byte[] bytes=Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(this));
+            File.WriteAllBytes(path+".tmp",ProtectedData.Protect(bytes,null,DataProtectionScope.CurrentUser));
+            if(File.Exists(path))File.Replace(path+".tmp",path,null);else File.Move(path+".tmp",path);
+        }
+        if(String.IsNullOrEmpty(refresh)) throw new InvalidDataException();
+        return (string)response["access_token"];
+    }
+    public void Connect(string path,CancellationToken ct)
+    {
+        GoogleCalendar.Authorize(client,true,ct,grant=>Exchange(grant,path));
+    }
+    public List<Match> Search(string path,string kind,string term,CancellationToken ct)
+    {
+        string access=Exchange("grant_type=refresh_token&refresh_token="+Uri.EscapeDataString(refresh),path);
+        ct.ThrowIfCancellationRequested();
+        string url="https://api.spotify.com/v1/search?limit=10&type="+kind+"&q="+Uri.EscapeDataString(term);
+        return Decode(GoogleCalendar.Api(url,access),kind);
+    }
+}

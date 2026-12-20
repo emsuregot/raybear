@@ -1,0 +1,247 @@
+# raybear 0.20.0 for Windows
+
+A minimal Windows app launcher with optional commands and integrations. For the source package, run `build.cmd test` on Windows before starting Raybear. The Windows package includes the executable. See [sharing and release instructions](SHARING.md).
+
+## Downloads and updates
+
+See [Install Raybear](INSTALL.md) for Windows setup and [Publish from GitHub](PUBLISH.md) for the maintainer workflow. Developer previews have no publisher connected. Public builds use the version of the Git tag. After installing a publisher build once, enable Settings → Updates → Automatic updates.
+
+## Quicklinks
+
+Open Settings → Quicklinks and turn it on. Type `!add blog https://jeffnet.blog`, then press Enter. Type `!blog` to open it. For custom searches use `!add yt https://www.youtube.com/results?search_query={query}` and try `!yt radiohead`. If you set a custom prefix, substitute it for the exclamation mark. Ctrl+B on the saved launcher entry assigns a hotkey.
+
+## Start with app search
+
+Extract the ZIP and run raybear.exe. If upgrading, quit Raybear in the tray first and replace the old executable in its usual folder. Existing settings and connections carry over. A clean profile starts with a single search field. Press Alt+Space and type an app name, or press Down to browse.
+
+Press **Ctrl+,** in the launcher or type **settings**. The tray also has Settings.
+
+- **Command prefix** lets you pick a preset or type 1–16 characters without spaces. Press Enter to apply or Esc to cancel. Use `.` for `.todo Study 9-13`, `.notes physics`, `.song Reckoner` and `.remind 15m`. Change it again at any time. The guide follows your choice. Examples in these documents use the original `!`. Built-in colon shortcuts keep their spelling. If names collide, enabled prefixed commands take precedence.
+- **Features** controls web searches, calculator, reminders, files, Windows shortcuts, system controls, media, tools, appearance commands, notification sounds and usage ranking. Turning off reminders pauses pending alerts. Overdue alerts fire after re-enabling. Windows may play its own system sounds.
+- **Extensions** controls Google Calendar, Obsidian and Spotify. Turn on the main switch and enable the integration you want. AI, clipboard history, image capture, visual effects and startup have separate controls in Settings.
+- **Keybinds** lists available and disabled features. Enter on an Off command opens its settings. Ctrl+D hides or restores individual command names in search. Assigned global shortcuts stay assigned. Settings and keybinds remain reachable.
+
+## Keybinds
+
+Quit the old tray instance, extract the package and run raybear.exe. Press Alt+Space, type `keybinds` and press Enter. You can also use Settings → Keybinds. See [Raybear-Keybinds.md](Raybear-Keybinds.md) for the default command reference.
+
+Filter by group, action or shortcut. Enter loads a draft for commands and copies the label for reference rows. Ctrl+C copies the selected example when no text is selected. Ctrl+B assigns a shortcut wherever Set Hotkey appears. Press Delete while binding to remove a custom key. Escape goes back.
+
+## Extensions
+
+See [Extensions.md](Extensions.md) for Obsidian, Spotify and all six Google Calendar commands.
+
+Open raybear:settings → Extensions → Google Calendar to connect, disable or remove the built-in integration. See [Google Calendar setup](Google-Calendar-Setup.md). After connecting, use `!todo task 9-13` to preview a timed event for today, then press Enter to create it. There is no live account connected in this package.
+
+Extract the entire ZIP. Quit any previous Raybear instance in the tray and launch raybear.exe.
+Keep a backup of your previous installation while testing the update.
+
+To rebuild, open the source folder in Command Prompt and run build.cmd test.
+The bundled Fira Code font, animated bear, icon and notification audio are included.
+No Ollama model or cloud API key is bundled.
+
+Search appearance:effects or use Settings > Transparency and wallpaper blur.
+Transparency is off by default. Acrylic and Mica are experimental native compositor requests; availability and visible blur depend on Windows version, settings and rendering compatibility. Plain transparency is the fallback. Mica is a wallpaper-tinted material, not live background blur.
+
+Clipboard: enable clipboard history and image capture. Copy a screenshot using Win+Shift+S, or copy an image in a browser, then open Ctrl+Shift+H. Image handling now tries PNG streams/arrays, bitmap and DIB formats and retries busy clipboard reads. Privacy markers are respected. Existing memory limits remain. Image files copied in Explorer are not the same as image data.
+
+Settings > About raybear opens https://notes.jeffnet.blog/raybear in the default browser.
+
+## Dark themes
+
+Quit the old tray app and replace raybear.exe. Press Alt+Space, search for `themes` and open `appearance:themes`. You can also open Themes in `raybear:settings`. Choose a row with Enter or a click. The active theme moves to the top. Press Esc to return. The color dots show background, selection, text and accent.
+
+Sage is the default. Classic restores the old blue launcher accent. Ember and Iris use warm orange and lavender. All four have a pure black background.
+
+### Create your own palette
+
+1. Choose **Open themes folder** in the picker. It opens `%LOCALAPPDATA%\raybear\themes`.
+2. Duplicate `Sage.css`, rename the copy and edit its colors. Use a .css extension, not .css.txt.
+3. Open `appearance:themes` again and choose your file. For later edits, select **Reload themes** or select the same theme again.
+4. To bring in an external file, choose **Import CSS file**. Raybear validates the file, copies it into the themes folder and selects it. Duplicate filenames get a number. Edit the imported copy for future changes.
+
+The executable creates the presets automatically. The samples folder in the ZIP is a separate reference copy. Existing theme files are preserved during upgrades. Changes apply to the launcher and chat immediately. Reopen settings and reminder windows to see changes there. Native Windows dialogs, tray menus, app icons and the black-backed bear artwork keep their original appearance.
+
+### Supported CSS
+
+Set `--font-family` or `font-family` inside your theme’s existing `:root` block. The first available regular face wins. Use up to eight comma-separated names. The launcher, result list, footer and AI chat use this family. Native dialogs, icons and standalone popups keep their original fonts. The CSS file can reference installed fonts and embedded Fira Code. It cannot load online fonts or font files. Themes without a font use the Font preference in settings.json. Try importing samples/Ink.css, then change the first name in the imported copy and choose Reload themes.
+
+The seven color variables are optional. Values are #RGB or #RRGGBB. Omitted variables inherit Sage colors. Use a dark background. Files are limited to 64 KiB. CSS comments are supported. Browser selectors, font sizes, layout rules, imports and scripts are unsupported. A broken theme is marked Invalid. Selecting it shows the error and leaves the current palette in place. A missing or invalid startup theme falls back to Sage.
+
+```css
+:root {
+  --font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+  --background: #000000;
+  --text: #EDEDEB;
+  --muted: #ADB5B0;
+  --accent: #87B094;
+  --selection: #192B21;
+  --border: #303A34;
+  --scrollbar: #536D5C;
+}
+```
+
+A resting bear appears in an empty AI chat. Press Ctrl+N for a fresh chat. The animation pauses when hidden.
+
+The supplied notification clip plays for launcher notices, due reminders and completed local or cloud AI replies. Cancelled and failed replies stay silent. The sound is embedded in raybear.exe. Windows may also play its own tray alert.
+
+Replies follow the bottom as they arrive. Scroll up or select text to pause following. Return to the bottom to resume. The slim scrollbar appears when the conversation overflows.
+## Spotlight AI chat
+
+Quit raybear from its tray menu, extract the ZIP and replace raybear.exe. Existing AI settings and Ollama carry over. Press Alt+Space, then Tab. Any search text comes along as an editable draft. Press Enter to send. On fresh profiles enable AI in Settings before using Tab. Ctrl+Tab requires Windows under Features. Fira Code is embedded in the executable. Drag the waveform to move the chat window.
+
+| Shortcut | Action |
+| --- | --- |
+| Enter or Ctrl+Enter | Send the draft |
+| Ctrl+K | Open the actions menu |
+| Shift+Enter | Insert a new line |
+| Ctrl+1 / Ctrl+2 / Ctrl+3 | Prepare a rewrite, summary or code explanation in a blank chat |
+| Ctrl+Shift+C | Copy the last completed response, including its original Markdown |
+| Ctrl+N | Clear the current conversation and draft |
+| Ctrl+, | Open AI settings. Settings closes the current conversation |
+| Esc | Stop generation and restore the prompt, or close an idle chat |
+
+The three prompt templates are editable. They do not read the clipboard. Open the three-dot menu to change AI settings or turn AI off. Replies stream as plain text. Markdown markers stay visible and the final answer stays in place. The conversation is held in memory until closed or cleared.
+
+## Ollama models
+
+1. Start Ollama. Open Raybear with Alt+Space, press Ctrl+, and choose AI. Opening AI settings closes the current chat. Copy anything you want to keep first.
+2. Pick a local chat model from the dropdown or type an identifier like `llama3.2:3b`. Click Refresh after installing a model elsewhere. Default restores `qwen2.5:0.5b` in the field.
+3. If needed, click Download model. For custom Ollama locations, use `ollama pull llama3.2:3b` in PowerShell. Models can be large. Only download one if you need it.
+4. Choose Use local AI to save your choice. Open Raybear and press Tab. The chat header shows the selected model. Cloud model settings are stored separately.
+
+Raybear contacts Ollama at 127.0.0.1 on port 11434. Choose locally hosted weights for offline use. Raybear requests unload after each reply. A missing model gives an error. The local mode keeps a 2,048-token context, two CPU threads, a 512-token response budget and a 4,800-character prompt limit. Model memory and latency depend on the actual weights, hardware and Ollama configuration.
+
+## Optional cloud AI
+
+Cloud AI starts off on both new installs and upgrades. No local model, GPU, separate runtime or background AI service is needed.
+
+1. Open raybear with Alt+Space. Run ai:settings and select Cloud settings.
+2. Choose OpenAI, Gemini, Groq or OpenRouter. Use Get API key to open that provider's key page. Check access, billing and quotas with your provider. Use a key you control and keep it private.
+3. Paste the key into the masked box in raybear. Select Enable cloud AI and Save settings. Model IDs are editable if the suggested model is unavailable. The model must support streaming chat completions.
+4. Enter !ai Explain integration in three sentences and press Enter. The answer streams into the native chat window. Use Ctrl+Enter for follow-ups. Stop interrupts a reply. New chat clears the conversation. Esc stops a response or closes an idle chat.
+
+| Command | Behaviour |
+| --- | --- |
+| ai:toggle | Switch the selected AI engine off or back on. Opens setup if no key is available. |
+| ai:settings | Choose a provider and model, enable or disable access, replace or delete a key. |
+| !ask or !ai | Open a blank chat or return to the current one. |
+| !ai question, !ask question or :ai question | Send the question on Enter. The old :ai browser shortcut now uses this integration and respects the off switch. |
+| !fix or !rewrite | Prepare a grammar correction or rewrite for review. |
+| !summarise or !summarize | Prepare a concise summary. |
+| !translate | Prepare an English translation. Edit the target language in the draft. |
+| !code or !email | Prepare a code explanation or draft email. |
+
+For the six text tools, type text after the command or leave it blank to preview current clipboard text. Text is read only after you select the command. Review and edit the draft before pressing Send. No email is sent and no generated code is executed.
+
+### Privacy and controls
+
+- Turn AI off from the chat window, tray menu, ai:toggle or settings. This closes the conversation and cancels the active request. Cancellation cannot recall data already received or guarantee that provider billing stops.
+- Each provider's key is saved separately in Windows Credential Manager under raybear/cloud. Turning AI off keeps the key for later. Delete key removes it locally. Revoke it through the provider to invalidate it.
+- raybear pauses its clipboard recorder while AI settings are open. Other clipboard tools may retain copied keys. Keep credentials out of prompts, logs and screenshots.
+- In cloud mode, submitted text and recent chat context go to the chosen provider. Follow-ups include up to six prior exchanges within 64,000 characters. Provider data policies and API charges apply. raybear does not save chat transcripts to disk. Copy reply can place text in clipboard history.
+- Requests have a three-minute timeout. For an access error check the selected provider, model and key. For quota errors check the provider dashboard. No automatic provider fallback is used.
+
+## Reminders
+
+Press Alt+Space, type !remind 15m and press Enter. Add a message if you like, for example !remind 1h Check the export. Use one whole number with s, m, h or d for up to 365 days. !remind 10s is a quick sound test. Run reminders:list to see pending reminders and select one to cancel it.
+
+raybear displays a popup, requests a tray notification and plays the embedded notification sound. Windows notification settings and system volume can affect the alert. Keep raybear in the tray. The computer must be awake for an on-time alert. Pending reminders are stored as plain text in reminders.json. Missed reminders appear on resume or when you next run raybear.
+
+## Appearance
+
+Open raybear:settings or type the commands directly.
+
+| Command | Behaviour |
+| --- | --- |
+| appearance:compact | Initially on for new profiles. Toggle for a single search field. Type to reveal up to six rows or press Down to browse. |
+| appearance:icons | Native uses app icons, Mono uses outlined initials and monochrome symbols, Tiles uses coloured badges. |
+| appearance:running | Toggle accent-colored dots for apps with matching open windows. Visible and minimized windows count. Background-only processes do not. Matching uses the window switcher's name heuristics. |
+
+## Clipboard
+
+Enable history in Settings and press Ctrl+Shift+H to open it. Image capture is separately opt-in for fresh profiles. Toggle clipboard:images to opt out and remove stored images. PNG and bitmap images display thumbnails. Enter pastes the selection into the previous window. Ctrl+C copies it. Image files copied as paths are separate from copied image pixels.
+
+The shared history holds 50 items in memory. Images are limited to 16 megapixels, 24 MiB per PNG and 48 MiB of encoded images total. Images and text may contain sensitive information. Clear history with clipboard:clear.
+
+## System controls
+
+| Command | Action |
+| --- | --- |
+| sys:cpu | Live total CPU usage sampled every second. Press Enter on the reading to copy it. |
+| sys:lock | Lock Windows immediately. |
+| sys:sleep | Confirm to request sleep. |
+| sys:shutdown | Save your work first. Confirm to request immediate shutdown. |
+| sys:restart | Save your work first. Confirm to request immediate restart. |
+
+The confirmation menu starts on Cancel. The system controls depend on the device's Windows power settings and permissions.
+
+## Upgrade from Raymarch
+
+If you enabled launch at sign-in in Raymarch, turn it off there first. Quit Raymarch from its tray menu, extract this ZIP to a permanent folder, and open raybear.exe. On first run, raybear copies missing settings and usage files from %LOCALAPPDATA%\RaymarchWin to %LOCALAPPDATA%\raybear. Your originals stay in place. Use raybear:settings to enable launch at sign-in again if desired.
+
+## New in 0.5
+
+- Application names are compared without case and common duplicate suffixes such as “ - Copy” or “ (2)”. The shortest matching shortcut name wins. No shortcuts or files are deleted. Same-named installations can share a result.
+- Search tolerates common typos in application and command names, including swapped letters. Four to six characters allow one edit, seven or more allow two up to 40 characters.
+- With Windows enabled, Enter on an app focuses a matching open window or offers a choice when several match. Matching uses process names and title endings, so some apps may launch normally. Ctrl+Enter requests a fresh launch. Single-instance apps may reuse a window.
+- Ctrl+Tab inside raybear or windows:switch lists visible, non-cloaked windows, including minimized apps. Type a title or process name. Assign a global shortcut via Ctrl+B on windows:switch if desired.
+- Spotify, :spotify radiohead, spotify radiohead and play radiohead prefer the installed client. The search commands open results without starting playback. A client without working URI support may open its home screen. The web player is the fallback when no client is found. The :spotify prefix is reserved even in older Links settings.
+
+## Startup troubleshooting
+
+Quit older copies from the tray or Task Manager first. Extract the whole folder and double-click Start.cmd for the startup check. It opens raybear.exe and prints process status and the last startup log. The check never changes your security settings. The log is in %TEMP%\raybear-startup.log. Review paths before sharing. For everyday use double-click raybear.exe. The first panel stays on the taskbar until dismissed. Esc hides it. Opening the same build again calls the running copy back.
+
+An independent C# implementation of the launcher in [Sylvan Franklin’s Raymarch v0.1.338](https://github.com/SylvanFranklin/raymarch/releases/tag/v0.1.338). This is an unofficial Windows build. It does not contain the upstream Swift app or its plug-ins.
+
+## Launch
+
+1. Extract the ZIP to a permanent folder under your user account. Run raybear.exe on Windows 10 or 11 with .NET Framework 4.8. The executable is unsigned. You can review and build the source locally with build.cmd instead.
+2. Press Alt+Space to toggle the panel. If Windows rejects that binding, try Ctrl+Alt+Space. Hover over the bear icon in the system tray to see the active binding. Click it to open or right-click for settings and quit.
+3. If YASB, PowerToys, AutoHotkey or Raycast intercepts the key, change Launcher in settings.json and restart from the tray. No other launcher configuration is changed.
+4. To start hidden at login, open raybear:settings and select Launch at sign-in. This creates a shortcut in your personal Startup folder. Toggle it off before moving or deleting the app.
+
+The default font is bundled Fira Code. Windows supplies system icons. Actual apps and their order depend on your PC.
+
+## Keyboard
+
+| Shortcut | Action |
+| --- | --- |
+| Alt+Space | Toggle the launcher |
+| Up / Down, Page Up / Page Down | Move through results |
+| Enter or click | Run the selected result |
+| Esc | Go back or hide the panel |
+| Backspace in an empty search | Return from a submenu |
+| Ctrl+K or right-click | Filter actions for the highlighted result |
+| Ctrl+B | Bind a global shortcut to a main catalog entry. Use Ctrl or Alt with a key. Delete clears it, Esc cancels. Avoid common editing shortcuts. |
+| Ctrl+C | Copy a result or the selected search text |
+| Ctrl+Shift+H | Open clipboard history |
+| Ctrl+X on an application | Open Windows installed-app settings for manual removal |
+
+## Things to try after enabling the relevant features
+
+- Type part of an app name. The index includes Start Menu and desktop shortcuts and supported AppsFolder entries. Try raybear:refresh after installing an app.
+- Enter (75+25)*1.18 or 15%*750 and press Enter to copy the answer. Arithmetic supports +, -, *, /, ^, parentheses and postfix percent.
+- Try :yt radiohead live, :g assam, :gh raybear, :dict vivid, :syn vivid or :g music. Press Enter to open a search in your default browser. The selected website receives the search terms. The play prefix opens Spotify search.
+- Open files:search to filter local names under Desktop, Documents and Downloads. It scans four levels deep, up to 3,000 files per folder. files:recent and files:downloads show up to 400 items. Downloads assumes the standard user folder.
+- Use screenshot:area for Windows snipping. Pick Color freezes the visible desktop until you click a pixel to copy its HEX value or press Esc. Color History lasts until quit.
+- Open symbols:emoji for common symbols, or enter U+1F680 there. symbols:windows opens the Windows picker. For paste actions, open the launcher by hotkey from the target field. If focus changes, paste manually.
+- windows:procs shows process IDs and memory. windows:ports lists TCP listeners. Enter copies the PID or address. Device and uninstall commands open Windows Settings. Media commands target the active Windows media session. transcribe:dictate invokes Windows voice typing. caffeine:toggle keeps the display awake until toggled off or quit.
+
+## Data and settings
+
+Clipboard history starts off. If enabled it retains up to 50 combined items with up to 10,000 characters per text entry in process memory. Some marked formats are skipped. Copied secrets can still appear. Use clipboard:clear or disable history with clipboard:toggle. Copy and paste commands replace the current system clipboard. Windows clipboard history and syncing are separate.
+
+Open raybear:settings or edit %LOCALAPPDATA%\raybear\settings.json while the app is closed. Settings include Launcher, ClipboardKey, Font, History, Shortcuts, Aliases and Links. To add an alias, put "Pick Color": "ink" inside Aliases. Add web searches in Links using an HTTPS URL with {query}. Save and restart. When usage ranking is on, usage.json stores local names or paths, weights and timestamps for launched catalog entries. Reset usage ranking clears them. To remove the app, disable startup, quit from the tray and delete the extracted folder and the local data folder.
+
+## Implementation and limits
+
+The reference files reviewed include AppIndex.swift, UsageStats.swift, Config+DefaultTOML.swift, ClipboardPrivacy.swift, LauncherPanel+Layout.swift, LauncherPanel+Hotkeys.swift and docs/screenshots/apps.png. Core.cs implements match tiers and usage decay. Panel.cs renders the 750 × 474 panel and 11 rows. Launcher.cs manages focus, actions, shortcuts and settings. Commands.cs, Desktop.cs and Native.cs handle Windows integrations.
+
+This preview omits the original vault, autofill, Lua plug-in runtime, embeddings, AI playlist selection and local transcription models. It uses Windows tools for devices, voice typing and uninstall. File search is bounded. The symbols catalog is a subset. Settings are JSON and apply after restart.
+
+## Verify or rebuild
+
+Quit the app first. In Command Prompt run build.cmd test in this folder. The script uses the .NET Framework compiler, builds the GUI and runs 360 checks. No NuGet packages are needed. The packaged AnyCPU executable was compiled with Mono against Microsoft .NET Framework 4.8 reference assemblies (Microsoft.NETFramework.ReferenceAssemblies.net48 1.0.3) and the checks ran under Linux. Streaming, Spotify and Google Calendar tests use simulated responses. Live Windows desktop behaviour, Credential Manager and paid provider calls have not been verified.
+
+For a first Windows smoke test, launch Notepad from the panel, open the panel again from Notepad, try a symbol paste, bind a spare shortcut to Pick Color, then quit from the tray and confirm the shortcut is released. Test sign-in launch separately if enabled.

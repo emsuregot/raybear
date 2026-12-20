@@ -1,0 +1,750 @@
+using System;
+using System.Linq;
+using System.Drawing;
+using System.Collections.Generic;
+using System.Web.Script.Serialization;
+class Checks
+{
+    static int count;
+    static void Check(bool value, string name)
+    {
+        if (!value)
+            throw new Exception(name);
+        Console.WriteLine("PASS " + name);
+        count++;
+    }
+    static void CalendarChecks()
+    {
+        var zone=TimeZoneInfo.CreateCustomTimeZone("IST",TimeSpan.FromMinutes(330),"India","India");
+        DateTime today=new DateTime(2026,12,31);
+        Func<string,CalendarEvent> parse=q=>CalendarEvent.Parse(q,today,zone);
+        var item=parse("!todo task 9-13");
+        Check(item.Title=="task" && item.Start.Hour==9 && item.End.Hour==13 && item.Start.Date==today,"today 9-13");
+        Check(item.End-item.Start==TimeSpan.FromHours(4),"four hour event");
+        Check(item.Body("abc").Contains("09:00:00+05:30"),"Windows offset preserved");
+        Check(parse("!todo tomorrow Finish rough cut 9:30-11").Start.Date==today.AddDays(1),"tomorrow across year");
+        Check(parse("!todo 2028-02-29 Read 10:15 – 12:45").End.Minute==45,"leap day and minutes");
+        Check(parse("!todo Late 23-24").End.Date==today.AddDays(1),"end at midnight");
+        Check(parse("!TODO Week 1 - study 9-13").Title=="Week 1 - study","title with numbers");
+        Check(!CalendarEvent.Matches("!todone") && CalendarEvent.Matches("!todo"),"extension command boundary");
+        foreach(string q in new[]{"task 9-13","!todo 9-13","!todo x 9-9","!todo x 13-9","!todo x 9:60-11","!todo x 24-25","!todo x 9-24:10","!todo 2027-02-29 x 9-10","!todo x 9-13 extra"})
+            Check(parse(q)==null,"invalid input "+q);
+        Check(GoogleCalendar.Callback("GET /?state=valid&code=abc%2B12 HTTP/1.1","valid")=="abc+12","OAuth code decode");
+        Check(GoogleCalendar.Callback("GET /?state=wrong&code=x HTTP/1.1","valid")==null,"reject incorrect state");
+        Check(GoogleCalendar.Callback("GET /?state=valid&error=access_denied HTTP/1.1","valid")=="","access denied");
+        var client=CalendarAccount.Client("{\"installed\":{\"client_id\":\"demo.apps.googleusercontent.com\",\"client_secret\":\"demo\",\"redirect_uris\":[\"http://localhost\"]}}");
+        Check(client.Refresh==null && !client.Enabled,"desktop client is initially offline");
+        client.Refresh="demo-token";
+        int calls=0;
+        string sentId=null;
+        var key=new CalendarAttempt();
+        string id=key.IdFor(item,today);
+        Check(key.IdFor(item,today.AddSeconds(115))==id,"repeat uses same event id");
+        Check(key.IdFor(item,today.AddMinutes(4))!=id,"intentional repeat later");
+        Func<string,string,string,string> post=(url,body,bearer)=>{
+            calls++;
+            if (calls==1)
+            {
+                Check(url=="https://oauth2.googleapis.com/token" && body.Contains("grant_type=refresh_token") && bearer==null,"refresh before insert");
+                return "{\"access_token\":\"fake\"}";
+            }
+            Check(url=="https://www.googleapis.com/calendar/v3/calendars/primary/events" && bearer=="fake","primary calendar only");
+            var data=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(body);
+            sentId=(string)data["id"];
+            Check((string)data["summary"]=="task" && !data.ContainsKey("attendees"),"event title without invitations");
+            return new JavaScriptSerializer().Serialize(new {id=sentId});
+        };
+        GoogleCalendar.Insert(client,item,id,System.Threading.CancellationToken.None,post);
+        Check(calls==2 && sentId==id,"one event insertion");
+        try { GoogleCalendar.Insert(client,item,id,new System.Threading.CancellationToken(true),post); }
+        catch(OperationCanceledException) {}
+        Check(calls==2,"cancel before network");
+    }
+    static void ExtensionTests()
+    {
+        string dir=System.IO.Path.Combine(System.IO.Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(dir);
+        try {
+            string file=Vault.Create(dir,"Test note","Body #tag");
+            Check(System.IO.File.ReadAllText(file).Contains("Body #tag"),"note Markdown saved");
+            bool block=false;
+            try{Vault.Create(dir,"Test note.md","replace");}catch(System.IO.IOException){block=true;}
+            Check(block && !System.IO.File.ReadAllText(file).Contains("replace"),"duplicates never overwrite");
+            foreach(string title in new[]{"../bad","a\\b","CON","a:b","..","nul.txt","a|b"}){
+                block=false;
+                try{Vault.Create(dir,title,"");}catch(ArgumentException){block=true;}
+                Check(block,"reject note title "+title);
+            }
+            Vault.Create(System.IO.Directory.CreateDirectory(System.IO.Path.Combine(dir,"Class")).FullName,"Physics","test");
+            Vault.Create(System.IO.Directory.CreateDirectory(System.IO.Path.Combine(dir,".trash")).FullName,"Physics","test");
+            Check(Vault.Find(dir,"PHYS").Count==1 && Vault.Find(dir,"").Count==2,"recursive search skips trash");
+        }finally{System.IO.Directory.Delete(dir,true);}
+        var day=new DateTime(2027,1,4);
+        int page=0;
+        var data=GoogleCalendar.List(null,day,day.AddDays(1),"class & work",System.Threading.CancellationToken.None,url=>{
+            page++;
+            Check(url.Contains("singleEvents=true") && url.Contains("orderBy=startTime") && url.Contains("q=class%20%26%20work"),"recurring expansion + encoded query");
+            if(page==1)return "{\"items\":[{\"id\":\"abc\",\"summary\":\"Hello\",\"start\":{\"date\":\"2027-01-04\"},\"end\":{\"date\":\"2027-01-05\"}}],\"nextPageToken\":\"p+2\"}";
+            Check(url.Contains("pageToken=p%2B2"),"page token");
+            return "{\"items\":[{\"status\":\"cancelled\"}]}";
+        });
+        Check(data.Single().Label.Contains("Hello") && page==2,"pages and cancellations");
+        Check(AgendaItem.Gaps(data,day.AddHours(9),day.AddHours(21)).Count==0,"all day blocks schedule");
+        data[0].transparency="transparent";
+        Check(!data[0].Busy,"transparent event ignored");
+        data[0].transparency="opaque";
+        data[0].attendees=new[]{new AgendaItem.Person{self=true,responseStatus="declined"}};
+        Check(!data[0].Busy,"declined event ignored");
+        Func<int,int,AgendaItem> busy=(a,b)=>new AgendaItem{
+            start=new AgendaItem.Moment{dateTime=day.AddHours(a).ToString("o")},
+            end=new AgendaItem.Moment{dateTime=day.AddHours(b).ToString("o")}};
+        var gaps=AgendaItem.Gaps(new[]{busy(13,16),busy(8,10),busy(12,14),busy(19,23)},day.AddHours(9),day.AddHours(21));
+        Check(gaps.Count==2 && gaps[0].Item1.Hour==10 && gaps[0].Item2.Hour==12 &&
+            gaps[1].Item1.Hour==16 && gaps[1].Item2.Hour==19,"merge overlap and clip hours");
+        Check(GoogleCalendar.EditBody("Edited",null,null)=="{\"summary\":\"Edited\"}","title only preserves times");
+        Check(GoogleCalendar.EditBody("Test",day,day.AddHours(1)).Contains("dateTime"),"timed update");
+        foreach(string k in new[]{"track","album","playlist"}){
+            string raw="{\""+k+"s\":{\"items\":[null,{\"id\":\"bad/path\",\"name\":\"X\",\"type\":\""+k+"\"},{\"name\":\"Title\",\"id\":\"xyz123\",\"type\":\""+k+"\",\"artists\":[{\"name\":\"Artist\"}]}]}}";
+            Check(SpotifyAccess.Decode(raw,k).Single().Label=="Title · Artist","filter Spotify "+k);
+        }
+        var cfg=new JavaScriptSerializer().Deserialize<Options>("{\"ExtensionsEnabled\":false}");
+        Check(!cfg.ExtensionsEnabled && !cfg.ObsidianEnabled && cfg.SpotifyEnabled,"upgrade respects global off");
+    }
+    static void GuideChecks()
+    {
+        bool fired=false;
+        var options=new Options();
+        options.Links[":custom"]="https://example.org/{query}";
+        var danger=new Entry("sys:shutdown",()=>fired=true){Key="Ctrl+Alt+Q"};
+        var app=new Entry("Editor",null,"","Application"){Key="Alt+E"};
+        options.Aliases[app.Id]="Text editor";
+        var web=new Entry(":custom  ·  example.org",null);
+        var catalog=new[]{danger,app,web,new Entry("future:command",null)};
+        var rows=Keybinds.Build(catalog,options,"Ctrl+Alt+Space",false);
+        Check(catalog.All(e=>rows.Any(r=>r.Target==e)),"catalog and future commands");
+        Check(rows.Single(r=>r.Target==danger).Key==danger.Key,"live hotkey");
+        Check(rows.Single(r=>r.Target==web).Example==":custom search term","configured search");
+        Check(rows.Single(r=>r.Target==app).Label.Contains("Text editor"),"application alias");
+        Check(rows.First().Command=="Ctrl+Alt+Space" && rows[1].Help.Contains("unavailable"),"fallback key");
+        Check(BearCloud.Tools.Keys.All(k=>rows.Any(r=>r.Command==k)),"AI shortcuts");
+        foreach(string k in "keybinds !todo !today !tomorrow !week !agenda !free !daily !note !notes !spotify !song !album !playlist !remind :ai !ask !ai !summarize :spotify play spotify".Split(' '))
+            Check(rows.Any(r=>!r.IsShortcut && r.Command==k),"guide "+k);
+        Check(rows.Any(r=>r.Example=="!note Title | Your text"),"pipe in note example");
+        var list=rows.Select(r=>new Entry(r.Label,null,"",r.Group,r.Group+" "+r.Key)).ToList();
+        Check(Keybinds.Filter(list,"calendar !week").Count==2,"combined guide query");
+        Check(Keybinds.Filter(list,"Ctrl+Alt+Q").Count==1,"find hotkey");
+        Check(Keybinds.Filter(list,"!").All(e=>e.Name.Contains("!")),"literal punctuation");
+        Check(!fired,"guide never executes a command");
+    }
+    static void PreferencesTests()
+    {
+        var json=new JavaScriptSerializer();
+        var fresh=Options.Fresh();
+        Check(fresh.Compact && fresh.Minimal && !fresh.AIEnabled && !fresh.History && !fresh.Images && !fresh.Indicators &&
+            !fresh.ExtensionsEnabled && !fresh.SpotifyEnabled && !fresh.ObsidianEnabled && !fresh.Sounds &&
+            !fresh.Ranking && !fresh.Transparent && fresh.Backdrop=="None","search only first launch");
+        Check(Options.Groups.All(g=>!fresh.On(g)),"all groups inactive initially");
+        foreach(var name in new[]{"clipboard:toggle","!ai","ai:local","!remind","sys:lock","windows:switch","appearance:themes",
+            "files:recent","media:next","screenshot:area",":spotify",":g  ·  Google","keybinds","raybear:quit"})
+            Check(!fresh.VisibleInSearch(new Entry(name,null),""),"no initial "+name);
+        Check(fresh.VisibleInSearch(new Entry("Notepad",null,"","Application"),"note"),"application search works");
+        Check(fresh.VisibleInSearch(new Entry("raybear:settings",null),"settings"),"settings reachable");
+        fresh.Disabled.Remove("Reminders");
+        Check(fresh.Available(new Entry("!remind",null))&&!fresh.Available(new Entry("sys:cpu",null)),"independent switches");
+        var legacy=json.Deserialize<Options>("{\"History\":true,\"SpotifyEnabled\":true,\"Shortcuts\":{\"!remind\":\"Ctrl+G\"}}");
+        legacy.Normalize();
+        Check(legacy.History && legacy.ExtensionsEnabled && legacy.SpotifyEnabled && !legacy.Minimal &&
+            legacy.Sounds && legacy.Prefix=="!" && legacy.On("Media"),"keep old user preferences");
+        Check(!Options.Valid("")&&!Options.Valid("  ")&&!Options.Valid("x y")&&!Options.Valid(new string('x',17)),"reject invalid prefixes");
+        foreach(string prefix in new[]{".","/","!!","rb:","$","🐻",":","!","+"}){
+            legacy.Prefix=prefix;
+            var reminder=new Entry(legacy.Display("!remind"),null){CommandId="!remind"};
+            var guide=Keybinds.Build(new[]{reminder},legacy,"Alt+Space",true);
+            Check(guide.Where(r=>r.Id!=null && r.Id.StartsWith("!")).All(r=>
+                r.Command.StartsWith(prefix,StringComparison.Ordinal) && legacy.ParseCommand(r.Command)==r.Id),"all verbs "+prefix);
+            Check(guide.Any(r=>r.Target==reminder && r.Example==prefix+"remind 10s") && legacy.Shortcuts[reminder.Id]=="Ctrl+G","retain binding "+prefix);
+            Check(legacy.ParseCommand(prefix+"note hi! | one.two!")=="!note hi! | one.two!","preserve body "+prefix);
+            Check(legacy.ParseCommand("report.txt")=="report.txt" && legacy.ParseCommand(":yt bear")==":yt bear","plain search "+prefix);
+            Check(CalendarEvent.Matches(legacy.ParseCommand(prefix+"todo Test 9-13")) &&
+                BearReminder.Parse(legacy.ParseCommand(prefix+"remind 10m"),DateTime.UtcNow)!=null &&
+                ChatText.Draft(legacy.ParseCommand(prefix+"ai Hi!"))=="Hi!","handlers "+prefix);
+        }
+        legacy.Prefix=".";
+        Check(legacy.ParseCommand("!todo task 9-13")==null,"retire previous prefix");
+        legacy.Hidden.Add("!note");
+        Check(legacy.HiddenQuery(".note example")&&!legacy.HiddenQuery(".notes"),"individual visibility");
+        var saved=json.Deserialize<Options>(json.Serialize(legacy));
+        Check(saved.Prefix=="." && saved.HiddenQuery(".note task") && saved.History,"persist custom controls");
+        Check(json.Deserialize<Options>(json.Serialize(fresh)).Disabled.Count==Options.Groups.Length-1,"persist feature preferences");
+    }
+    static void FontChecks()
+    {
+        var previous=Theme.Current;
+        try{
+            Check(Theme.Parse(":root { --accent:#abc; }").EffectiveFont("Consolas")=="Consolas","old CSS honors settings font");
+            var t=Theme.Parse(":root { --font-family: \"JetBrains Mono\", Consolas, monospace; }");
+            Check(t.FontFamily=="JetBrains Mono, Consolas, monospace","quoted fallback list");
+            Check(Theme.Parse(":root { font-family: 'Segoe UI'; }").FontFamily=="Segoe UI","standard CSS font-family");
+            Check(Theme.Parse(":root { --font-family: monospace; font-family: serif; }").FontFamily=="serif","last font declaration");
+            Check(Theme.Parse(":root { font-family: serif; }").Background.ToArgb()==Color.Black.ToArgb(),"font-only themes");
+            foreach(var bad in new[]{":root {font-family: url(https://example.com);}",":root {font-family: ;}",":root {font-family: foo,,bar;}",":root {font-family: 'unclosed;}",":root {font-family: C:/font.ttf;}"})
+            {
+                bool rejected=false; try{Theme.Parse(bad);}catch(FormatException){rejected=true;}
+                Check(rejected,"reject unsafe or invalid font syntax "+bad);
+            }
+            var available=FontFamily.Families.First(f=>f.IsStyleAvailable(FontStyle.Regular)).Name;
+            Theme.Current=Theme.Parse(":root { --font-family: 'Nonexistent Test Font 123', '"+available+"'; }");
+            using(var art=new PanelArt(Theme.Current.EffectiveFont("Consolas")))
+            using(var chat=ChatArt.Face(15,"Consolas")){
+                Check(art.Title.FontFamily.Name==available && chat.FontFamily.Name==available,"launcher and chat use installed fallback");
+                Check(art.Normal.FontFamily.Name==available && art.Small.FontFamily.Name==available,"all launcher text uses font");
+            }
+            using(var fallback=ThemeFonts.Face("Nonexistent Test Font 123",16))
+                Check(fallback!=null && fallback.FontFamily.Name!="Nonexistent Test Font 123","missing font safe fallback");
+            Theme.Current=Theme.Parse(":root { font-family: monospace; }");
+            using(var chat=new ChatArt("Consolas")){Theme.Current=Theme.Parse(":root { font-family: serif; }");chat.ApplyFont("Consolas");}
+        }finally{Theme.Current=previous;}
+    }
+    static void ReleaseTests()
+    {
+        var json=new JavaScriptSerializer();
+        var cfg=Options.Fresh();
+        Check(!cfg.AutoUpdates&&!cfg.QuicklinksEnabled,"new features opt in");
+        Check(!json.Deserialize<Options>("{}").AutoUpdates,"upgrade stays offline");
+        foreach(string bad in new[]{"javascript:alert(1)","file:///C:/windows","https://me:password@x.com","abc","http://","https://{query}.example.com"})
+            Check(Quicklink.Address(bad,null)==null,"reject "+bad);
+        Check(Quicklink.Address("https://{query}.example.com/a","hi")==null,"search host stays fixed");
+        Check(Quicklink.Address("https://example.org/find?q={query}","C++ & a").EndsWith("C%2B%2B%20%26%20a"),"escape link arguments");
+        var link=Quicklink.From("tube","https://www.youtube.com/results?search_query={query}");
+        Check(link.Url=="https://www.youtube.com/" && link.Error()==null,"template derives homepage");
+        Check(Quicklink.From("notes","https://example.com").Error()!=null,"protect Obsidian");
+        Check(Quicklink.From("add","https://example.com").Error()!=null,"protect quicklink creator");
+        Check(Quicklink.From("my-blog","https://jeffnet.blog").Error()==null,"direct link");
+        cfg.QuicklinksEnabled=true;cfg.Prefix=".";cfg.Quicklinks.Add(link);cfg.Quicklinks.Add(link);
+        cfg=json.Deserialize<Options>(json.Serialize(cfg));cfg.Normalize();
+        Check(cfg.Quicklinks.Count==1&&cfg.Quicklinks[0].Id=="quicklink/tube","persist deduplicated quicklinks");
+        var rows=Keybinds.Build(new Entry[0],cfg,cfg.Launcher,false);
+        Check(rows.Any(x=>x.Command==".tube")&&rows.Any(x=>x.Command==".add"),"guide uses custom prefix");
+        cfg.Prefix="rb:";
+        Check(Keybinds.Build(new Entry[0],cfg,cfg.Launcher,false).Any(x=>x.Command=="rb:tube"),"multi-character prefix");
+        using(var signer=new System.Security.Cryptography.RSACryptoServiceProvider(2048)){
+            signer.PersistKeyInCsp=false;
+            string repo="demo/raybear",key=signer.ToXmlString(false);
+            var r=new Release{version="1.2.10",hash=Release.Digest(new byte[]{2,4,6})};
+            r.signature=Convert.ToBase64String(signer.SignData(r.Payload(repo),"SHA256"));
+            var copy=json.Deserialize<Release>(json.Serialize(r));
+            Check(copy.Newer(repo,key,"1.2.9"),"signed update");
+            Check(!copy.Newer(repo,key,"1.2.10")&&!copy.Newer(repo,key,"2.0.0"),"reject replay or downgrade");
+            foreach(var invalid in new[]{"repo","version","hash","signature"}){
+                var item=json.Deserialize<Release>(json.Serialize(r));
+                if(invalid=="hash")item.hash=Release.Digest(new byte[]{1,3,5});
+                if(invalid=="version")item.version="4.0.0";
+                if(invalid=="signature")item.signature=Convert.ToBase64String(new byte[256]);
+                bool failed=false;
+                try{item.Newer(invalid=="repo"?"demo/other":repo,key,"1.0.0");}catch(System.IO.InvalidDataException){failed=true;}
+                Check(failed,"reject altered "+invalid);
+            }
+        }
+    }
+    static void Main()
+    {
+        var cfg = new Options();
+        var usage = new Dictionary<string, Hit>();
+        var items =
+            new[] { "screenshot:area",  "clipboard:history", "Pick Color",      "symbols:emoji",
+                    "raybear:settings", "windows:procs",     "files:downloads", "files:recent",
+                    "media:play_pause", "media:next",        "media:previous" }
+                .Select((n, i) => new Entry(
+                            n, null, new[] { "▧", "▣", "◩", "☺", "⚙", "▥", "↓", "▤", "▷", "»", "«" }[i]))
+                .ToList();
+        items[1].Key = cfg.ClipboardKey;
+        Check(Search.Score("clip", "clipboard") > Search.Score("clip", "my clip"), "prefix priority");
+        Check(Search.Score("clip", "my clip") > Search.Score("clip", "unclip"), "word priority");
+        Check(Search.Score("ssar", "screenshot:area") > 0, "subsequence");
+        Check(Search.Score("settings ray", "raybear:settings") > 0, "word order");
+        Check(Search.Score("raybear settings", "raybear:settings") == 5000, "separator");
+        Check(Search.Rank(items, "pck", usage, cfg).First().Name == "Pick Color", "rank");
+        Check(Search.Rank(items, "zzz", usage, cfg).Count == 0, "no match");
+        cfg.Aliases["Pick Color"] = "ink";
+        Check(Search.Rank(items, "ink", usage, cfg).First().Name == "Pick Color", "alias");
+        var h = new Hit { Time = DateTime.UtcNow.Ticks, Weight = 8 };
+        usage["files:recent"] = h;
+        Check(h.Value(h.Time + TimeSpan.FromDays(3).Ticks) == 4, "three-day half life");
+        Check(Search.Rank(items, "", usage, cfg).First().Name == "files:recent", "usage order");
+        Check(Calculation.Try("2*(5-3)^2") == "8", "arithmetic");
+        Check(Calculation.Try("2^3^2") == "512", "power associativity");
+        Check(Calculation.Try("50%*80") == "40", "percent");
+        Check(Calculation.Try("4/0") == null && Calculation.Try("2+") == null &&
+                  Calculation.Try("3+4)") == null,
+              "bad input");
+        Check(Search.Link("file:///c:/", "") == null, "block local URL");
+        Check(Search.Link(cfg.Links[":yt"], "c++ & jazz").EndsWith("c%2B%2B%20%26%20jazz"),
+              "encode web searches");
+        var serializer = new JavaScriptSerializer();
+        Check(serializer.Deserialize<Options>(serializer.Serialize(cfg)).Aliases["Pick Color"] == "ink",
+              "save settings");
+        Check(serializer.Deserialize<Dictionary<string, Hit>>(serializer.Serialize(usage))["files:recent"]
+                      .Time == h.Time,
+              "save usage");
+        using (var b = new Bitmap(750, 474)) using (var g = Graphics.FromImage(b)) using (
+            var a = new PanelArt("DejaVu Sans Mono"))
+        {
+            a.Draw(g, items, 0, 0, "", true);
+            a.Text(g, "search apps", a.Title, a.Muted, 16, 0, 700, 50);
+            b.Save("panel-test.png");
+            Check(b.GetPixel(200, 60).ToArgb() == Theme.Current.Selection.ToArgb() && b.GetPixel(200, 100).R == 0, "panel selection");
+        }
+        foreach (float scale in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
+        {
+            using (var b = new Bitmap((int)Math.Round(750 * scale), (int)Math.Round(474 * scale))) using (
+                var g = Graphics.FromImage(b)) using (var art = new PanelArt("DejaVu Sans Mono", scale))
+            {
+                art.IconLoader = path =>
+                {
+                    Bitmap icon = new Bitmap(32, 32);
+                    using (var canvas = Graphics.FromImage(icon)) canvas.Clear(Color.Magenta);
+                    return icon;
+                };
+                var rows = Enumerable.Range(0, 15)
+                               .Select(i => new Entry("Example " + i, null, "□",
+                                                      "Application") { Path = "mock" + i })
+                               .ToList();
+                art.Draw(g, rows, 7, 4, "", false);
+                for (int row = 0; row < 11; row++)
+                {
+                    double mid = (67 + row * 34) * scale;
+                    var r = art.IconBox(row);
+                    if (Math.Abs(r.Top + r.Height * .5 - mid) > 1.1 ||
+                        Math.Abs(r.Left + r.Width * .5 - 25 * scale) > 1.1)
+                        throw new Exception("Icon drift at row " + row);
+                    if (b.GetPixel((int)(25 * scale), (int)mid).ToArgb() != Color.Magenta.ToArgb())
+                        throw new Exception("Wrong icon pixel");
+                    if (b.GetPixel((int)(25 * scale), (int)(mid + 15 * scale)).ToArgb() ==
+                        Color.Magenta.ToArgb())
+                        throw new Exception("Icon crossed row");
+                }
+                Check(true, "11 scrolled icon rows at " + scale * 100 + "%");
+            }
+        }
+        Check(Catalog.Unique(new[] { "Firefox - Copy.lnk", "firefox (2).lnk", "Firefox.lnk" }).Single() ==
+                  "Firefox.lnk",
+              "prefer original shortcut");
+        Check(Catalog.Unique(new[] { "Zen.lnk", "Zen Private Browsing.lnk", "Zen - Copy (2).lnk" }).Count() ==
+                  2,
+              "preserve private shortcut");
+        Check(Catalog.Label("Spotify Music") == "Spotify", "unify Store Spotify");
+        Check(Catalog.Label("Visual Studio Code (Insiders)") == "Visual Studio Code (Insiders)",
+              "keep distinct editions");
+        var catalog = new[] { "Firefox", "Spotify", "Discord", "Visual Studio Code" }
+                          .Select(n => new Entry(n, null, "□", "Application"))
+                          .ToList();
+        foreach (var pair in new Dictionary<string, string> { { "fireofx", "Firefox" },
+                                                              { "spotfy", "Spotify" },
+                                                              { "discrod", "Discord" },
+                                                              { "firwfox", "Firefox" },
+                                                              { "spootify", "Spotify" },
+                                                              { "visaul", "Visual Studio Code" } })
+            Check(Search.Rank(catalog, pair.Key, usage, cfg).First().Name == pair.Value, "typo " + pair.Key);
+        Check(Catalog.Typo("x", "Xy") < 0 && Catalog.Typo("xxxxyyyy", "Spotify") < 0,
+              "avoid unrelated suggestions");
+        Check(Catalog.SameApp("Visual Studio Code", "Code", "Core.cs"), "process match");
+        Check(Catalog.SameApp("Zen Browser", "zen", "Home"), "browser match");
+        Check(!Catalog.SameApp("Zen Private Browsing", "zen", "Home"), "private launch distinct");
+        Check(Catalog.SpotifyUri("Radiohead & Björk") == "spotify:search:Radiohead%20%26%20Bj%C3%B6rk",
+              "native Spotify search");
+        Check(Catalog.SpotifyWeb("A+B") == "https://open.spotify.com/search/A%2BB", "web fallback");
+        Check(Catalog.SpotifyUri("") == "spotify:", "open desktop");
+        var now = new DateTime(2026, 12, 19, 23, 55, 0, DateTimeKind.Utc);
+        var reminder = BearReminder.Parse("!remind 15m", now);
+        Check(reminder.Due == now.AddMinutes(15).Ticks && reminder.Message == "15m timer finished",
+              "plain 15m across midnight");
+        Check(BearReminder.Parse("!remind 1h Drink water", now).Message == "Drink water", "message");
+        Check(BearReminder.Parse("!remind 10S", now).Due == now.AddSeconds(10).Ticks, "seconds");
+        Check(BearReminder.Parse("!remind 2 d", now).Due == now.AddDays(2).Ticks, "days");
+        Check(new[] { "!remind", "!remind 15", "!remind 0m", "!remind 99999999d", "!remind -2s",
+                      "!remind 1hour" }
+                  .All(q => BearReminder.Parse(q, now) == null),
+              "invalid times rejected");
+        Check(serializer.Deserialize<List<BearReminder>>(serializer.Serialize(new[] { reminder }))[0].Due ==
+                  reminder.Due,
+              "restore pending reminders");
+        Check(Metrics.Cpu(250, 1000) == 75 && Metrics.Cpu(0, 0) == 0 && Metrics.Cpu(1000, 1000) == 0,
+              "CPU samples");
+        Check(Metrics.Rows(true, true, 77) == 0 && Metrics.Rows(true, false, 18) == 6 &&
+                  Metrics.Rows(true, false, 1) == 1 && Metrics.Rows(false, true, 77) == 11,
+              "compact row count");
+        var saved = serializer.Deserialize<Options>("{\"History\":true}");
+        Check(saved.Indicators && saved.IconPack == "Native" && saved.History && !saved.Compact,
+              "old settings");
+        using (var img = new Bitmap(240, 120))
+        {
+            img.SetPixel(128, 45, Color.Crimson);
+            var clip = ClipItem.FromImage(img);
+            Check(clip.Thumb.Width == 48 && clip.Thumb.Height == 24, "image thumbnail");
+            using (var ms = new System.IO.MemoryStream(clip.Png)) using (var restored = new Bitmap(ms)) Check(
+                restored.GetPixel(128, 45).ToArgb() == Color.Crimson.ToArgb(), "lossless image restore");
+            clip.Release();
+            Check(clip.Png == null && clip.Thumb == null, "release image");
+        }
+        foreach (float scale in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
+        {
+            using (var a = new PanelArt("DejaVu Sans Mono", scale))
+            {
+                a.VisibleRows = 0;
+                Check(a.PanelHeight == 54, "collapsed at " + scale);
+                a.VisibleRows = 3;
+                var samples =
+                    new List<Entry> { new Entry("Firefox", null, "F", "Application") { Running = true },
+                                      new Entry("Spotify", null, "S", "Application"),
+                                      new Entry("Discord", null, "D", "Application") };
+                foreach (string pack in new[] { "Native", "Mono", "Tiles" })
+                {
+                    a.Pack = pack;
+                    using (var bm = new Bitmap(
+                               (int)Math.Round(750 * scale),
+                               (int)Math.Round(a.PanelHeight * scale))) using (var g = Graphics.FromImage(bm))
+                    {
+                        a.Draw(g, samples, 1, 0, "", true);
+                        Check(bm.GetPixel((int)(635 * scale), (int)(67 * scale)).ToArgb() == Theme.Current.Accent.ToArgb() &&
+                                  bm.GetPixel((int)(635 * scale), (int)(101 * scale)).ToArgb() == Theme.Current.Selection.ToArgb(),
+                              "running dot " + pack + " " + scale);
+                    }
+                }
+            }
+        }
+        Check(!new Options().AIEnabled && !saved.AIEnabled, "AI off for clean installs and upgrades");
+        Check(CloudProvider.All.Length == 4 &&
+                  CloudProvider.All.All(x => new Uri(x.Endpoint).Scheme == "https" &&
+                                             x.Endpoint.EndsWith("/chat/completions")),
+              "fixed provider HTTPS endpoints");
+        Check(CloudProvider.Get("https://invalid.example") == null, "reject arbitrary endpoints");
+        Check(BearCloud.Command(":ai question") == ":ai" && BearCloud.Command("!AI x") == "!ai" &&
+                  BearCloud.Command("!ask") == "!ask",
+              "AI commands");
+        Check(BearCloud.Command("!summarize") == "!summarise" && BearCloud.Command("!fix") == "!fix",
+              "clipboard aliases");
+        Check(BearCloud.Command("!remind 15m") == null && BearCloud.Command(":yt cats") == null,
+              "other commands unaffected");
+        string strange = "hello\r\n\"test\" · বাংলা";
+        var turns = new List<BearCloud.Turn> { new BearCloud.Turn("user", strange) };
+        var body = BearCloud.Body("example", turns);
+        var obj = serializer.Deserialize<Dictionary<string, object>>(body);
+        Check((bool)obj["stream"] && obj.Count == 3 && body.Contains("hello") && !body.Contains("APIKey"),
+              "streamed JSON request");
+        var token = System.Threading.CancellationToken.None;
+        bool blocked = false;
+        try
+        {
+            BearCloud.Send(false, null, "", turns,
+                           x =>
+                           {},
+                           token);
+        }
+        catch (InvalidOperationException ex)
+        {
+            blocked = ex.Message.Contains("off");
+        }
+        Check(blocked, "disabled request rejected before key access");
+        string stream = ": ping\n\ndata: {\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}\n\ndata: " +
+                        "{\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\ndata: " +
+                        "{\"choices\":[{\"delta\":{\"content\":\" 🐻\"}}]}\n\ndata: [DONE]\n";
+        string answer = "";
+        BearCloud.Parse(new System.IO.StringReader(stream), s => answer += s, token);
+        Check(answer == "Hello 🐻", "SSE deltas and keepalive");
+        string plain = "";
+        BearCloud.Parse(new System.IO.StringReader("{\"choices\":[{\"message\":{\"content\":\"Hi\"}}]}"),
+                        s => plain += s, token);
+        Check(plain == "Hi", "single JSON response");
+        using (var cts = new System.Threading.CancellationTokenSource())
+        {
+            bool stopped = false;
+            int chunks = 0;
+            try
+            {
+                BearCloud.Parse(new System.IO.StringReader(stream),
+                                s =>
+                                {
+                                    chunks++;
+                                    cts.Cancel();
+                                },
+                                cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                stopped = true;
+            }
+            Check(stopped && chunks == 1, "cancel during streaming");
+            bool skipped = false;
+            try
+            {
+                BearCloud.Send(true, CloudProvider.All[0], "demo", turns,
+                               s =>
+                               {},
+                               cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                skipped = true;
+            }
+            Check(skipped, "cancel before credentials and network");
+        }
+        foreach (string sample in new[] { "data: [DONE]", "data: {\"error\":{\"message\":\"sensitive\"}}",
+                                          stream.Split(new[] { "data: [DONE]" },
+                                                       StringSplitOptions.None)[0] })
+        {
+            bool rejected = false;
+            try
+            {
+                BearCloud.Parse(new System.IO.StringReader(sample),
+                                s =>
+                                {},
+                                token);
+            }
+            catch (System.IO.InvalidDataException ex)
+            {
+                rejected = !ex.Message.Contains("sensitive");
+            }
+            Check(rejected, "incomplete, empty or error stream");
+        }
+        Check(BearCloud.Failure(429).Contains("quota") && BearCloud.Failure(401).Contains("denied"),
+              "provider errors");
+        Check(new Options().LocalAI && saved.LocalAI, "local by default");
+        var upgrade = serializer.Deserialize<Options>("{\"AIEnabled\":true,\"AIProvider\":\"OpenAI\"}");
+        Check(upgrade.LocalAI && upgrade.EngineName() == "Local / qwen2.5:0.5b", "upgrades default to local");
+        var req = LocalModel.Request("chat");
+        Check(req.RequestUri.AbsoluteUri == "http://127.0.0.1:11434/api/chat" && !req.AllowAutoRedirect &&
+                  req.Proxy == null && req.Headers["Authorization"] == null,
+              "local only with no credentials");
+        var localJson = serializer.Deserialize<Dictionary<string, object>>(LocalModel.Body(turns));
+        Check(localJson["model"].ToString() == "qwen2.5:0.5b" && (int)localJson["keep_alive"] == 0,
+              "Qwen auto-unload");
+        Check(LocalModel.Body(turns, "llama3.2:1b").Contains("llama3.2:1b"), "custom model request");
+        Check(!LocalModel.ValidName("foo & bar") && LocalModel.ValidName("gemma3:1b"), "model name validation");
+        var localPrefs=new Options{OllamaModel="llama3.2:3b",AIModel="cloud-only"};
+        var roundTrip=serializer.Deserialize<Options>(serializer.Serialize(localPrefs));
+        Check(roundTrip.SelectedModel()=="llama3.2:3b" && roundTrip.AIModel=="cloud-only","independent model settings");
+        Check(roundTrip.EngineName().Contains("llama3.2:3b"),"current model label");
+        Check(LocalModel.ParseInstalled("{\"models\":[]}").Length==0,"no invented installed models");
+        var models=LocalModel.ParseInstalled("{\"models\":[{\"name\":\"team/model:q4\"},null,{\"name\":\"team/model:q4\"},{\"name\":\"bad name\"}]}");
+        Check(models.Length==1 && models[0]=="team/model:q4","filter installed list");
+        Check(!LocalModel.ValidName("http://wrong")&&!LocalModel.ValidName("a/../b")&&!LocalModel.ValidName("--help"),"invalid model identifiers");
+        Check(LocalModel.ValidName("localhost:5000/user/llama:3b-q4_K_M"),"registry and quantization tag");
+        var entry=new Entry("Browser",null,"","Application");
+        var emptyStats=new Dictionary<string,Hit>();
+        Check(Search.Rank(new[]{entry},"browsre",emptyStats,localPrefs).Count==1,"cached typo");
+        entry.Name="Studio";
+        Check(Search.Rank(new[]{entry},"browsre",emptyStats,localPrefs).Count==0,"invalidate renamed entry");
+        Check(Catalog.Typo(new string('a',40),new string('a',42))>=0,"maximal edit buffer");
+        var many = Enumerable.Range(0, 13)
+                       .Select(i => new BearCloud.Turn(i % 2 == 0 ? "user" : "assistant", "msg" + i))
+                       .ToList();
+        var trimmed = LocalModel.Body(many);
+        Check(!trimmed.Contains("msg0") && trimmed.Contains("msg12") && many.Count == 13,
+              "short local context");
+        bool disabledLocal = false;
+        try
+        {
+            LocalModel.Send(false, turns,
+                            x =>
+                            {},
+                            token);
+        }
+        catch (InvalidOperationException)
+        {
+            disabledLocal = true;
+        }
+        Check(disabledLocal, "disable local inference");
+        string chunksLocal = "{\"message\":{\"content\":\"hello\"},\"done\":false}\n{\"message\":{" +
+                             "\"content\":\" bear\"},\"done\":true}\n";
+        string resultLocal = "";
+        LocalModel.Read(new System.IO.StringReader(chunksLocal), t => resultLocal += t, token);
+        Check(resultLocal == "hello bear", "Ollama streamed response");
+        bool localCancelled = false;
+        using (var localToken = new System.Threading.CancellationTokenSource())
+        {
+            try
+            {
+                LocalModel.Read(new System.IO.StringReader(chunksLocal), t => localToken.Cancel(),
+                                localToken.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                localCancelled = true;
+            }
+        }
+        Check(localCancelled, "local cancellation");
+        bool noFallback = false;
+        try
+        {
+            LocalModel.Read(new System.IO.StringReader("{\"error\":\"model missing\"}"),
+                            s =>
+                            {},
+                            token);
+        }
+        catch (System.IO.InvalidDataException)
+        {
+            noFallback = true;
+        }
+        Check(noFallback, "missing model fails locally");
+        bool overLimit = false;
+        try
+        {
+            LocalModel.Body(new List<BearCloud.Turn> { new BearCloud.Turn("user", new string('x', 4801)) });
+        }
+        catch (System.IO.InvalidDataException)
+        {
+            overLimit = true;
+        }
+        Check(overLimit, "long input warning");
+        using (var look = new ChatArt())
+        {
+            Check(look.Hit(718, 33) == 10, "menu button");
+            Check(look.Hit(708, 452) == -1, "disabled send when empty");
+            look.Ready = true;
+            Check(look.Hit(708, 452) == 7, "send hit area");
+            look.Ready = false;
+            look.Busy = true;
+            Check(look.Hit(708, 452) == 7, "stop while streaming");
+            look.Busy = false;
+            look.Focused = true;
+            look.Focus = 1;
+            Check(look.Hit(708, 400) == -1, "transcript click never sends");
+            look.HasReply = true;
+            Check(look.Hit(630, 30) == 9, "copy from chat header");
+            Check(look.Divider == ChatArt.H - 66, "bottom composer");
+            Check(ChatArt.Ease(0) == 0 && ChatArt.Ease(1) == 1 && ChatArt.Ease(.5) > .5, "ease endpoints");
+            foreach (float factor in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
+            {
+                using (var canvas = new Bitmap(
+                           (int)Math.Round(ChatArt.W * factor),
+                           (int)Math.Round(ChatArt.H * factor))) using (var graphics =
+                                                                            Graphics.FromImage(canvas))
+                {
+                    graphics.ScaleTransform(factor, factor);
+                    look.Empty = true;
+                    look.Busy = false;
+
+                    look.Draw(graphics);
+                    Check(canvas.GetPixel((int)(400 * factor), (int)(34 * factor)).ToArgb() ==
+                              Color.Black.ToArgb(),
+                          "black bar " + factor);
+                    look.Empty = false;
+                    look.Busy = true;
+
+                    look.Time = .5;
+                    look.Draw(graphics);
+                    Check(canvas.GetPixel((int)(400 * factor), (int)(180 * factor)).ToArgb() ==
+                              Color.Black.ToArgb(),
+                          "black reply " + factor);
+                }
+            }
+        }
+        Check(ChatText.Draft("") == "", "blank Tab draft");
+        Check(ChatText.Draft("  how does this work?") == "  how does this work?", "search to chat");
+        Check(ChatText.Draft("!ai hello") == "hello", "omit AI prefix");
+        Check(ChatText.Draft(":AI  hello") == "hello", "alternate prefix");
+        Check(ChatText.Draft("!ask") == "", "blank ask");
+        Check(ChatText.Draft("!fix hello") == "!fix hello", "Tab doesn't trigger clipboard tools");
+        string raw = "**bold**\n# title\n```cs\n{ hello }\n```\n🐻\t  \\end";
+        var buf = new System.Text.StringBuilder();
+        int offset = 0;
+        string received = "";
+        foreach (char ch in raw)
+        {
+            buf.Append(ch);
+            received += ChatText.Read(buf, ref offset, false);
+            if (char.IsHighSurrogate(received[received.Length-1])) throw new Exception("split emoji");
+        }
+        Check(received == raw, "verbatim incremental reply");
+        Check(ChatText.Read(buf, ref offset, true) == "", "no second rendering");
+        buf.Append(" final fragment");
+        Check(ChatText.Read(buf, ref offset, true) == " final fragment", "drain final burst");
+        Check(ChatText.Read(buf, ref offset, false) == "", "late timer cannot duplicate final burst");
+        buf.Clear(); offset = 0;
+        buf.Append(raw);
+        Check(ChatText.Read(buf, ref offset, true) == raw, "fast reply between ticks");
+        var shortReply = new ChatScroll(100,300,0,300,24);
+        Check(shortReply.Length == 0 && shortReply.Follow(false), "no thumb until overflow");
+        var atEnd = new ChatScroll(900,300,600,300,24);
+        Check(atEnd.Length == 100 && atEnd.Top == 200, "thumb at bottom");
+        Check(atEnd.Follow(false) && !atEnd.Follow(true), "selection pauses follow");
+        var reading = new ChatScroll(1000,300,350,300,24);
+        Check(!reading.Follow(false) && reading.Position == 350, "respect manual scrolling");
+        Check(reading.Target(reading.Top) == 350, "drag to middle");
+        Check(reading.Target(-15) == 0 && reading.Target(400) == 700, "clamp drag");
+        var huge = new ChatScroll(200000,300,199700,300,24);
+        Check(huge.Length == 24 && huge.Target(276) == 199700, "long reply minimum thumb");
+        int y = 0;
+        for (int n = 0; n < 2000; n++)
+        {
+            var current = new ChatScroll(n,300,y,300,24);
+            if (!current.Follow(false)) throw new Exception("lost follow");
+            y = current.Limit;
+        }
+        Check(y == 1699, "continuous growth across overflow");
+        Check(Theme.Current.Background.ToArgb() == Color.Black.ToArgb() &&
+              Theme.Current.Accent.ToArgb() == Color.FromArgb(135,176,148).ToArgb(), "Sage palette");
+        Check(serializer.Deserialize<Options>("{}").ThemeFile == "Sage.css", "old settings get Sage");
+        Check(serializer.Deserialize<Options>(serializer.Serialize(new Options { ThemeFile="My theme.css" })).ThemeFile
+              == "My theme.css", "save chosen filename");
+        Check(Theme.Parse("/*test*/ :root { --accent: #abc }").Accent.ToArgb() ==
+              Color.FromArgb(170,187,204).ToArgb(), "CSS comments, shorthand, defaults");
+        Check(Theme.Parse(":root { --accent: #aaa; --accent:#ddd; }").Accent.R == 221, "last CSS declaration");
+        foreach (var bad in new [] { ":root{}", ":root{--accent:#ggg}", ":root{--text:#000}", ":root{--background:#fff}",
+                                      "@import url(foo);", ":root{--other:#eee}", ":root{--text:#999;--border:}" })
+        {
+            bool failed = false;
+            try { Theme.Parse(bad); } catch (FormatException) { failed = true; }
+            Check(failed, "reject invalid theme " + bad);
+        }
+        string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        try
+        {
+            Theme.Seed(dir);
+            Check(System.IO.Directory.GetFiles(dir).Length == 4, "seed four CSS themes");
+            var file = System.IO.Path.Combine(dir, "Sage.css");
+            System.IO.File.WriteAllText(file, ":root { --accent: #abc; }");
+            Theme.Seed(dir);
+            Check(Theme.Parse(Theme.Read(dir,"Sage.css")).Accent.G == 187, "edited preset survives startup");
+            Check(Theme.Import(dir,file) == "Sage (2).css" && Theme.Import(dir,file) == "Sage (3).css",
+                  "duplicate imports keep both files");
+            bool rejected = false;
+            try { Theme.Read(dir, "../x.css"); } catch (FormatException) { rejected = true; }
+            Check(rejected, "theme confined to folder");
+            System.IO.File.WriteAllText(file,"invalid");
+            rejected = false;
+            try { Theme.Import(dir,file); } catch (FormatException) { rejected = true; }
+            Check(rejected && System.IO.Directory.GetFiles(dir).Length == 6, "reject broken imports without copying");
+        }
+        finally { if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir,true); }
+        using (var art = new PanelArt("DejaVu Sans Mono"))
+        using (var bmp = new Bitmap(750,474))
+        using (var gfx = Graphics.FromImage(bmp))
+        {
+            var rows = Theme.Presets.Select(x => new Entry(System.IO.Path.GetFileNameWithoutExtension(x.Key),
+                null, "●", x.Key == Theme.DefaultName ? "Active" : "Theme") { Swatch=Theme.Parse(x.Value) }).ToList();
+            rows.Add(new Entry("Import CSS file",null,"+","Add"));
+            rows.Add(new Entry("Open themes folder",null,"▣","Folder"));
+            rows.Add(new Entry("Reload themes",null,"↻","Refresh"));
+            art.VisibleRows = rows.Count;
+            foreach (var row in rows.Take(4))
+            {
+                Theme.Current = row.Swatch;
+                art.Draw(gfx, rows, 0,0,"themes",false);
+                Check(bmp.GetPixel(400,60).ToArgb() == row.Swatch.Selection.ToArgb() &&
+                      art.Accent == row.Swatch.Accent && ChatArt.Text == row.Swatch.Text, "switch " + row.Name);
+            }
+            Theme.Current = Theme.Parse(":root { --background: #101315; }");
+            art.Draw(gfx,rows,0,0,"themes",false);
+            Check(bmp.GetPixel(400,40).ToArgb() == ChatArt.Bg.ToArgb() && ChatArt.Bg.R == 16, "custom background");
+            Theme.Current = rows[0].Swatch;
+        }
+        FontChecks();
+        ReleaseTests();
+        CalendarChecks();
+        PreferencesTests();
+        GuideChecks();
+        ExtensionTests();
+        Console.WriteLine(count + " checks passed");
+    }
+}

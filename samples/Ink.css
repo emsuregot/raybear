@@ -1,0 +1,11 @@
+/* Replace the first name with an installed font family. */
+:root {
+  --font-family: "JetBrains Mono", "Fira Code", Consolas, monospace;
+  --background: #000000;
+  --text: #F5F4EF;
+  --muted: #AAA9A6;
+  --accent: #FFFFFF;
+  --selection: #242424;
+  --border: #343434;
+  --scrollbar: #666666;
+}
