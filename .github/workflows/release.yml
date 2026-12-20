@@ -1,0 +1,30 @@
+name: Publish Raybear
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: write
+concurrency: raybear-stable
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and run tests
+        shell: powershell
+        run: .\Publish.ps1 Build
+      - name: Sign update manifest
+        shell: powershell
+        env:
+          RAYBEAR_SIGNING_KEY: ${{ secrets.RAYBEAR_SIGNING_KEY }}
+        run: .\Publish.ps1 Sign
+      - name: Release Windows download and updater files
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$env:GITHUB_REF_NAME" Raybear-Windows.zip raybear.exe raybear-update.json SHA256.txt --verify-tag --latest --title "Raybear $env:GITHUB_REF_NAME" --notes "Download Raybear-Windows.zip, extract it and run raybear.exe. See INSTALL.md for setup. Automatic updates are optional."
+          if ($LASTEXITCODE -ne 0) { throw 'Release failed' }

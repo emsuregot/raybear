@@ -1,0 +1,27 @@
+# Build outputs
+*.exe
+*.dll
+*.pdb
+*.zip
+bin/
+obj/
+.vs/
+panel-test.png
+SHA256.txt
+dist/
+
+# Local user data and credentials
+*.json
+*.dat
+*.log
+*.bak
+*.new
+*.key
+*.pfx
+*.pem
+.env*
+extensions/
+*.previous
+*.tmp
+SHA256.txt
+*.update
