@@ -240,7 +240,7 @@ partial class Launcher
                                         return;
                                     }
                                     Hide();
-                                    Notice("Reminder set for " + reminder.LocalTime());
+                                    // Keep scheduling silent. Only the due reminder should play audio.
                                 },
                                 "\uEA8F", "Reminder"));
         return true;
@@ -272,21 +272,21 @@ partial class Launcher
             entries.Add(new Entry("No pending reminders", GoBack, "←", "Back"));
         Push(entries, "pending reminders");
     }
+    ReminderPopup activeReminder;
     void Alert(List<BearReminder> due)
     {
         string message = string.Join(Environment.NewLine, due.Select(r => r.Message));
-        try
+        if (activeReminder == null || activeReminder.IsDisposed)
         {
-            tray.ShowBalloonTip(6000, "raybear · Reminder",
-                                message.Substring(0, Math.Min(220, message.Length)), ToolTipIcon.Info);
+            activeReminder = new ReminderPopup(message, Icon);
+            activeReminder.FormClosed += delegate { activeReminder = null; };
+            activeReminder.Show();
         }
-        catch (Exception ex)
+        else
         {
-            Debug.WriteLine(ex.Message);
+            activeReminder.AddMessage(message);
         }
-        if(opt.Sounds)NotificationSound.Play();
-        var popup = new ReminderPopup(message, Icon);
-        popup.Show();
+        if (opt.Sounds) NotificationSound.Play();
     }
     void ClearClips()
     {
@@ -356,6 +356,20 @@ class ReminderPopup : Form
             return true;
         }
     }
+    readonly TextBox messages;
+    public void AddMessage(string message)
+    {
+        messages.AppendText(Environment.NewLine + Environment.NewLine + message);
+        messages.SelectionStart = messages.TextLength;
+        messages.ScrollToCaret();
+    }
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        var work = Screen.FromPoint(Cursor.Position).WorkingArea;
+        Location = new Point(work.Left + Math.Max(0, (work.Width - Width) / 2),
+                             work.Top + Math.Max(0, Math.Min(18, work.Height - Height)));
+    }
     public ReminderPopup(string message, Icon icon)
     {
         Icon = icon;
@@ -367,9 +381,7 @@ class ReminderPopup : Form
         ForeColor = Theme.Current.Text;
         StartPosition = FormStartPosition.Manual;
         ClientSize = new Size(368, 164);
-        var work = Screen.PrimaryScreen.WorkingArea;
-        Location = new Point(work.Right - Width - 16, work.Bottom - Height - 16);
-        var label = new TextBox { Multiline = true,
+        messages = new TextBox { Multiline = true,
                                   ReadOnly = true,
                                   BorderStyle = BorderStyle.None,
                                   BackColor = BackColor,
@@ -384,7 +396,7 @@ class ReminderPopup : Form
         {
             Close();
         };
-        Controls.Add(label);
+        Controls.Add(messages);
         Controls.Add(dismiss);
     }
 }

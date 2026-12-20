@@ -83,7 +83,7 @@ The seven color variables are optional. Values are #RGB or #RRGGBB. Omitted vari
 
 A resting bear appears in an empty AI chat. Press Ctrl+N for a fresh chat. The animation pauses when hidden.
 
-The supplied notification clip plays for launcher notices, due reminders and completed local or cloud AI replies. Cancelled and failed replies stay silent. The sound is embedded in raybear.exe. Windows may also play its own tray alert.
+The supplied notification clip plays for launcher notices, due reminders and completed local or cloud AI replies. Cancelled and failed replies stay silent. The sound is embedded in raybear.exe. Other tray notifications may still use Windows sounds.
 
 Replies follow the bottom as they arrive. Scroll up or select text to pause following. Return to the bottom to resume. The slim scrollbar appears when the conversation overflows.
 ## Spotlight AI chat
@@ -146,7 +146,7 @@ For the six text tools, type text after the command or leave it blank to preview
 
 Press Alt+Space, type !remind 15m and press Enter. Add a message if you like, for example !remind 1h Check the export. Use one whole number with s, m, h or d for up to 365 days. !remind 10s is a quick sound test. Run reminders:list to see pending reminders and select one to cancel it.
 
-raybear displays a popup, requests a tray notification and plays the embedded notification sound. Windows notification settings and system volume can affect the alert. Keep raybear in the tray. The computer must be awake for an on-time alert. Pending reminders are stored as plain text in reminders.json. Missed reminders appear on resume or when you next run raybear.
+Scheduling is silent. When a reminder is due, raybear opens a popup at the top center of the screen under your pointer. New reminders join the open popup until you dismiss it. There is no Windows banner. Enable Notification sounds in Features to hear the embedded chime. Keep raybear in the tray. The computer must be awake for an on-time alert. Pending reminders are stored as plain text in reminders.json. Missed reminders appear on resume or when you next run raybear.
 
 ## Appearance
 
