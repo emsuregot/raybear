@@ -64,7 +64,7 @@ The executable creates the presets automatically. The samples folder in the ZIP 
 
 ### Supported CSS
 
-Set `--font-family` or `font-family` inside your theme’s existing `:root` block. The first available regular face wins. Use up to eight comma-separated names. The launcher, result list, footer and AI chat use this family. Native dialogs, icons and standalone popups keep their original fonts. The CSS file can reference installed fonts and embedded Fira Code. It cannot load online fonts or font files. Themes without a font use the Font preference in settings.json. Try importing samples/Ink.css, then change the first name in the imported copy and choose Reload themes.
+Set `--font-family` or `font-family` inside your theme’s existing `:root` block. The first available regular face wins. Use up to eight comma-separated names. The launcher, result list, footer, reminder bar and AI chat use this family. Native dialogs, icons and other standalone popups keep their original fonts. The CSS file can reference installed fonts and embedded Fira Code. It cannot load online fonts or font files. Themes without a font use the Font preference in settings.json. Try importing samples/Ink.css, then change the first name in the imported copy and choose Reload themes.
 
 The seven color variables are optional. Values are #RGB or #RRGGBB. Omitted variables inherit Sage colors. Use a dark background. Files are limited to 64 KiB. CSS comments are supported. Browser selectors, font sizes, layout rules, imports and scripts are unsupported. A broken theme is marked Invalid. Selecting it shows the error and leaves the current palette in place. A missing or invalid startup theme falls back to Sage.
 
@@ -146,7 +146,7 @@ For the six text tools, type text after the command or leave it blank to preview
 
 Press Alt+Space, type !remind 15m and press Enter. Add a message if you like, for example !remind 1h Check the export. Use one whole number with s, m, h or d for up to 365 days. !remind 10s is a quick sound test. Run reminders:list to see pending reminders and select one to cancel it.
 
-Scheduling is silent. When a reminder is due, raybear opens a popup at the top center of the screen under your pointer. New reminders join the open popup until you dismiss it. There is no Windows banner. Enable Notification sounds in Features to hear the embedded chime. Keep raybear in the tray. The computer must be awake for an on-time alert. Pending reminders are stored as plain text in reminders.json. Missed reminders appear on resume or when you next run raybear.
+Scheduling is silent. When a reminder is due, raybear opens a black reminder bar at the top center of the screen under your pointer. New alerts appear first. Scroll long messages with the wheel or drag the thin scrollbar. Click × to dismiss all visible reminders. There is no Windows banner. Enable Notification sounds in Features to hear the embedded chime. Keep raybear in the tray. The computer must be awake for an on-time alert. Pending reminders are stored as plain text in reminders.json. Missed reminders appear on resume or when you next run raybear.
 
 ## Appearance
 

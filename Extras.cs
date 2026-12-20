@@ -278,7 +278,7 @@ partial class Launcher
         string message = string.Join(Environment.NewLine, due.Select(r => r.Message));
         if (activeReminder == null || activeReminder.IsDisposed)
         {
-            activeReminder = new ReminderPopup(message, Icon);
+            activeReminder = new ReminderPopup(message, Icon, Theme.Current.EffectiveFont(opt.Font));
             activeReminder.FormClosed += delegate { activeReminder = null; };
             activeReminder.Show();
         }
@@ -350,53 +350,188 @@ partial class Launcher
 }
 class ReminderPopup : Form
 {
-    protected override bool ShowWithoutActivation
-    {
-        get {
-            return true;
-        }
-    }
-    readonly TextBox messages;
-    public void AddMessage(string message)
-    {
-        messages.AppendText(Environment.NewLine + Environment.NewLine + message);
-        messages.SelectionStart = messages.TextLength;
-        messages.ScrollToCaret();
-    }
-    protected override void OnLoad(EventArgs e)
-    {
-        base.OnLoad(e);
-        var work = Screen.FromPoint(Cursor.Position).WorkingArea;
-        Location = new Point(work.Left + Math.Max(0, (work.Width - Width) / 2),
-                             work.Top + Math.Max(0, Math.Min(18, work.Height - Height)));
-    }
-    public ReminderPopup(string message, Icon icon)
+    readonly Timer motion = new Timer { Interval = 15 };
+    readonly Stopwatch clock = new Stopwatch();
+    readonly Font body, caption;
+    readonly Rectangle work;
+    readonly float scale;
+    readonly Color accent = Theme.Current.Accent;
+    readonly Button dismiss;
+    string message;
+    Rectangle viewport, track, thumb;
+    int count = 1, scroll, limit, dragY, dragStart;
+    bool dragging, leaving;
+    int P(int n) { return (int)Math.Round(n * scale); }
+    protected override bool ShowWithoutActivation { get { return true; } }
+
+    public ReminderPopup(string text, Icon icon, string family)
     {
         Icon = icon;
         Text = "raybear · Reminder";
-        ShowInTaskbar = true;
-        TopMost = true;
-        FormBorderStyle = FormBorderStyle.FixedToolWindow;
-        BackColor = Theme.Current.Background;
-        ForeColor = Theme.Current.Text;
+        message = text;
+        AccessibleName = Text;
+        AutoScaleMode = AutoScaleMode.None;
+        FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
-        ClientSize = new Size(368, 164);
-        messages = new TextBox { Multiline = true,
-                                  ReadOnly = true,
-                                  BorderStyle = BorderStyle.None,
-                                  BackColor = BackColor,
-                                  ForeColor = Theme.Current.Text,
-                                  Font = new Font("Segoe UI", 11),
-                                  Text = message,
-                                  ScrollBars = ScrollBars.Vertical,
-                                  Bounds = new Rectangle(16, 16, 338, 87) };
-        var dismiss = new Button { Text = "Dismiss", BackColor = Theme.Current.Selection,
-                                   FlatStyle = FlatStyle.Flat, Bounds = new Rectangle(246, 114, 106, 34) };
-        dismiss.Click += delegate
-        {
-            Close();
+        ShowInTaskbar = false;
+        TopMost = DoubleBuffered = KeyPreview = true;
+        BackColor = Color.Black;
+        work = Screen.FromPoint(Cursor.Position).WorkingArea;
+        using (var g = CreateGraphics())
+            scale = Math.Min(g.DpiX / 96f, Math.Min(work.Width / 410f, work.Height / 250f));
+        body = ThemeFonts.Face(family, P(15));
+        caption = ThemeFonts.Face(family, P(12));
+        dismiss = new Button { AccessibleName = "Dismiss reminders", TabStop = false,
+            FlatStyle = FlatStyle.Flat, BackColor = Color.Black, Cursor = Cursors.Hand };
+        dismiss.FlatAppearance.BorderSize = 0;
+        dismiss.FlatAppearance.MouseOverBackColor = dismiss.FlatAppearance.MouseDownBackColor = Color.Black;
+        dismiss.Paint += delegate(object sender, PaintEventArgs e) {
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            bool hover = dismiss.ClientRectangle.Contains(dismiss.PointToClient(Cursor.Position));
+            using (var brush = new SolidBrush(hover ? Color.FromArgb(57,57,57) : Color.FromArgb(29,29,29)))
+                g.FillEllipse(brush,P(5),P(5),P(24),P(24));
+            using (var pen = new Pen(hover ? Color.White : Color.Silver,1.5f * scale)) {
+                g.DrawLine(pen,P(13),P(13),P(21),P(21));
+                g.DrawLine(pen,P(21),P(13),P(13),P(21));
+            }
         };
-        Controls.Add(messages);
+        dismiss.Click += delegate { Dismiss(); };
         Controls.Add(dismiss);
+        motion.Tick += delegate { Animate(); };
+        LayoutBar();
+        if (SystemInformation.IsMenuAnimationEnabled) Opacity = 0;
+    }
+    void LayoutBar()
+    {
+        AccessibleDescription = message;
+        int width = P(388), textWidth = width - P(128);
+        int height;
+        using (var g = CreateGraphics())
+            height = (int)Math.Ceiling(g.MeasureString(message,body,textWidth).Height) + P(2);
+        viewport = new Rectangle(P(62), P(34), textWidth, Math.Min(height,P(136)));
+        ClientSize = new Size(width, Math.Max(P(72),viewport.Bottom + P(15)));
+        Location = new Point(work.Left + (work.Width - Width)/2, work.Top + P(14));
+        dismiss.Bounds = new Rectangle(Width-P(48),P(19),P(34),P(34));
+        track = new Rectangle(viewport.Right+P(3),viewport.Top,P(10),viewport.Height);
+        limit = height - viewport.Height;
+        scroll = 0;
+        dragging = Capture = false;
+        Shape(0);
+        Invalidate();
+    }
+    void Shape(int inset)
+    {
+        using (var path = PanelArt.Round(inset,0,Width-2*inset,Height,P(72)))
+            Region = new Region(path);
+    }
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        if (Opacity < 1) { clock.Restart(); motion.Start(); Animate(); }
+    }
+    void Animate()
+    {
+        double t = Math.Min(1, clock.Elapsed.TotalMilliseconds / (leaving ? 140 : 260));
+        double progress = leaving ? 1-t*t : 1-Math.Pow(1-t,3);
+        if (t >= 1) {
+            motion.Stop();
+            if (leaving) { Close(); return; }
+        }
+        Shape((int)(P(114)*(1-progress)));
+        Opacity = progress;
+        Top = work.Top + (int)(P(14)*progress);
+    }
+    void Dismiss()
+    {
+        if (leaving) return;
+        if (!SystemInformation.IsMenuAnimationEnabled) { Close(); return; }
+        leaving = true;
+        clock.Restart();
+        motion.Start();
+    }
+    public void AddMessage(string text)
+    {
+        motion.Stop();
+        leaving = false;
+        Opacity = 1;
+        message = text + Environment.NewLine + Environment.NewLine + message;
+        count++;
+        LayoutBar();
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        var g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        using (var path = PanelArt.Round(1,1,Width-2,Height-2,P(72)-2))
+        using (var edge = new Pen(Color.FromArgb(54,54,54),scale))
+            g.DrawPath(edge,path);
+        using (var tint = new SolidBrush(Color.FromArgb(36,accent)))
+        using (var ink = new SolidBrush(accent))
+        using (var pen = new Pen(accent,1.8f*scale)) {
+            g.FillEllipse(tint,P(16),P(17),P(38),P(38));
+            pen.StartCap = pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+            g.DrawEllipse(pen,P(26),P(28),P(18),P(18));
+            g.DrawLine(pen,P(33),P(24),P(37),P(24));
+            g.DrawLine(pen,P(42),P(30),P(44),P(28));
+            g.DrawLine(pen,P(35),P(37),P(38),P(32));
+            g.DrawString(count == 1 ? "Reminder" : "Reminders · " + count,caption,ink,P(62),P(15));
+        }
+        var state = g.Save();
+        g.SetClip(viewport);
+        g.DrawString(message,body,Brushes.White,new RectangleF(viewport.X,viewport.Y-scroll,
+                     viewport.Width,viewport.Height+limit));
+        g.Restore(state);
+        if (limit > 0) {
+            int h = Math.Max(P(18),(int)(track.Height*(double)track.Height/(track.Height+limit)));
+            thumb = new Rectangle(track.X+P(3),track.Y+(int)((double)scroll*(track.Height-h)/limit),P(3),h);
+            using (var path = PanelArt.Round(thumb.X,thumb.Y,thumb.Width,h,thumb.Width))
+                g.FillPath(Brushes.DimGray,path);
+        }
+    }
+    void ScrollTo(int offset) { scroll = Math.Max(0,Math.Min(limit,offset)); Invalidate(); }
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        ScrollTo(scroll - e.Delta*P(42)/120);
+    }
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button != MouseButtons.Left || limit == 0 || !track.Contains(e.Location)) return;
+        if (e.Y < thumb.Top || e.Y >= thumb.Bottom) {
+            ScrollTo(scroll + (e.Y < thumb.Top ? -1 : 1)*(viewport.Height-P(20)));
+            return;
+        }
+        dragY = e.Y;
+        dragStart = scroll;
+        dragging = Capture = true;
+    }
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (dragging && Capture)
+            ScrollTo(dragStart + (int)((e.Y-dragY)*(double)limit/Math.Max(1,track.Height-thumb.Height)));
+    }
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        dragging = Capture = false;
+        base.OnMouseUp(e);
+    }
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.Enter) { e.Handled = true; Dismiss(); }
+        else if (e.KeyCode == Keys.PageDown || e.KeyCode == Keys.PageUp) {
+            e.Handled = true;
+            ScrollTo(scroll + (e.KeyCode == Keys.PageDown ? 1 : -1)*(viewport.Height-P(20)));
+        }
+        else base.OnKeyDown(e);
+    }
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { motion.Dispose(); body.Dispose(); caption.Dispose(); }
+        base.Dispose(disposing);
     }
 }
