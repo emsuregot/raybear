@@ -34,6 +34,7 @@ partial class Launcher
                 if(calendarJob!=null || musicBusy){Notice("Wait for the current extension request");return;}
                 opt.ExtensionsEnabled=!opt.ExtensionsEnabled;
                 if(!Save(config,opt)) opt.ExtensionsEnabled=!opt.ExtensionsEnabled;
+                if(!opt.ExtensionsEnabled) StopPlayingBar();
                 BindKeys();SetPage(ExtensionRows(),ExtensionsPage,"",0);
             },"\uE713"),
             new Entry("Obsidian",VaultMenu,"\uE8A5",VaultOn?"On":String.IsNullOrEmpty(opt.ObsidianVault)?"Set up":"Off","notes markdown daily"),
@@ -61,6 +62,7 @@ partial class Launcher
             rows.Add(new Entry(calendar.Enabled?"Disable Google Calendar":"Enable Google Calendar",delegate {
                 calendar.Enabled=!calendar.Enabled;
                 try {calendar.Save(calendarFile);} catch {calendar.Enabled=!calendar.Enabled; throw;}
+                if(opt.Sounds)NotificationSound.Toggle(calendar.Enabled);
                 SetPage(CalendarRows(),CalendarPage,"",0);
             },"\uE713"));
             if(calendar.Enabled) rows.Add(new Entry("New event · "+opt.Prefix+"todo title 9-13",delegate {

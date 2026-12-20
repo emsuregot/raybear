@@ -151,7 +151,7 @@ partial class Launcher
         StopAI();
         UpdateSwitch();
         Open(false);
-        Notice(enabled?"Local AI on · "+opt.SelectedModel():"AI off");
+        Notice(enabled?"Local AI on · "+opt.SelectedModel():"AI off",false);
         return true;
     }
 }

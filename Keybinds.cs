@@ -47,7 +47,8 @@ Obsidian|!notes|Browse vault notes
 Obsidian|!notes|Search note titles|!notes Physics
 Obsidian|!daily|Open today’s daily journal
 Spotify|!spotify|Search in the app|!spotify Radiohead
-Spotify|!song|Search tracks|!song Reckoner
+Spotify|!play|Search Spotify tracks|!play Reckoner
+Spotify|!song|Alternate track search|!song Reckoner
 Spotify|!album|Search albums|!album In Rainbows
 Spotify|!playlist|Search playlists|!playlist Study
 Spotify|:spotify|Search music|:spotify Radiohead
@@ -61,6 +62,15 @@ Clipboard|clipboard:history|Browse text and images
 Clipboard|clipboard:toggle|Turn recording on or off
 Clipboard|clipboard:images|Toggle image capture
 Clipboard|clipboard:clear|Clear clipboard history
+Pomodoro|!pomo|Start focus or manage timer
+Pomodoro|!focus|Start a custom session|!focus 50m 10m
+Pomodoro|!pomo|Focus, short break, long break|!pomo 25m 5m 15m
+Pomodoro|!pomo|Four focus rounds with automatic breaks|!pomo auto
+Pomodoro|!pomo|Custom automatic set|!pomo auto 50m 10m 20m
+Pomodoro|!pomo|Pause timer|!pomo pause
+Pomodoro|!pomo|Resume timer|!pomo resume
+Pomodoro|!pomo|Show countdown|!pomo status
+Pomodoro|!pomo|Stop and reset|!pomo stop
 Reminders|!remind|Timer in seconds|!remind 10s
 Reminders|!remind|Minutes and a message|!remind 15m Take a break
 Reminders|!remind|Hours and a message|!remind 1h Check export
@@ -90,6 +100,7 @@ Tools|symbols:emoji|Emoji, symbols and Unicode codes
 Tools|symbols:windows|Windows emoji picker
 Tools|transcribe:dictate|Windows voice typing
 Tools|caffeine:toggle|Keep screen awake or restore sleep
+Tools|!caffeine|Toggle, on, off, status or set a duration|!caffeine 25m
 Tools|(75+25)*1.18|Calculator · Enter copies answer
 Tools|15%*750|Percentage calculation
 Web|https://example.com|Open a website or domain

@@ -307,3 +307,32 @@ public class PanelArt : IDisposable
             f.Dispose();
     }
 }
+
+// Keep the first few milliseconds of a long countdown out of GDI+ DrawArc.
+// Quantize the ring to distinct vertices and use an ellipse at completion.
+internal static class PomoRing
+{
+    internal static int Steps(float fraction)
+    {
+        if(float.IsNaN(fraction) || fraction<=0)return 0;
+        return fraction>=1 ? 72 : (int)(72*fraction);
+    }
+    internal static void Paint(Graphics g, float scale, float fraction, Color accent)
+    {
+        int steps=Steps(fraction);
+        float r=12*scale, x=35*scale, y=36*scale;
+        using(var pen=new Pen(Color.FromArgb(74,74,74),Math.Max(1f,3*scale))) {
+            g.DrawEllipse(pen,x-r,y-r,2*r,2*r);
+            if(steps==0)return;
+            pen.Color=accent;
+            if(steps==72) { g.DrawEllipse(pen,x-r,y-r,2*r,2*r); return; }
+            var points=new PointF[steps+1];
+            for(int i=0;i<=steps;i++) {
+                double angle=i*Math.PI/36;
+                points[i]=new PointF(x+r*(float)Math.Sin(angle),y-r*(float)Math.Cos(angle));
+            }
+            pen.LineJoin=LineJoin.Round;
+            g.DrawLines(pen,points);
+        }
+    }
+}

@@ -65,7 +65,8 @@ This reference shows the defaults. The in-app guide also lists configured web se
 | Input or label | Action |
 | --- | --- |
 | `!spotify Radiohead` | Search in the app |
-| `!song Reckoner` | Search tracks |
+| `!play Reckoner` | Search tracks |
+| `!song Reckoner` | Alternate track search |
 | `!album In Rainbows` | Search albums |
 | `!playlist Study` | Search playlists |
 | `:spotify Radiohead` | Search music |
@@ -138,6 +139,7 @@ This reference shows the defaults. The in-app guide also lists configured web se
 | `symbols:windows` | Windows emoji picker |
 | `transcribe:dictate` | Windows voice typing |
 | `caffeine:toggle` | Keep screen awake or restore sleep |
+| `!caffeine` | Toggle or use on, off, status, 25m or 2h |
 | `(75+25)*1.18` | Calculator · Enter copies answer |
 | `15%*750` | Percentage calculation |
 
@@ -378,3 +380,17 @@ This reference shows the defaults. The in-app guide also lists configured web se
 | `!add yt https://www.youtube.com/results?search_query={query}` | Save a search template |
 | `!yt radiohead` | Open search results |
 | `raybear:updates` | Manage update checks in a publisher build |
+
+## Pomodoro
+
+Enable Pomodoro in Features. Replace `!` with your command prefix.
+
+| Command | Action |
+|---|---|
+| `!pomo` or `!focus` | Start a round or manage the active timer |
+| `!pomo auto` | Four focus rounds, three short breaks, then one long break and stop |
+| `!pomo auto 50m 10m 20m` | Customize automatic rounds |
+| `!pomo 50m 10m 20m` | Set focus, short break and fourth-round break |
+| `!pomo pause` / `!pomo resume` | Pause or resume |
+| `!pomo status` | Show the countdown |
+| `!pomo stop` | Cancel and reset the cycle |

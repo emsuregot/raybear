@@ -58,6 +58,6 @@ partial class Launcher
         bool supported = WindowAppearance.Apply(this, opt);
         if (chat != null && !chat.IsDisposed) chat.RefreshWindowAppearance();
         SetPage(AppearanceRows(), "appearance · window effects", "", 0);
-        if (!supported && opt.Transparent && opt.Backdrop != "None") Notice("Backdrop unavailable · using transparency");
+        if (!supported && opt.Transparent && opt.Backdrop != "None") Notice("Backdrop unavailable · using transparency",false);
     }
 }

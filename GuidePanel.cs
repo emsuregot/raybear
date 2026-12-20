@@ -15,6 +15,7 @@ partial class Launcher
         var old=opt.Hidden.ToList();
         if(!opt.Hidden.Remove(id))opt.Hidden.Add(id);
         if(!Save(config,opt)){opt.Hidden=old;return;}
+        if(opt.Sounds)NotificationSound.Toggle(!opt.Hidden.Contains(id));
         SetPage(GuideRows(),GuidePage,input.Text,selected);
     }
     List<Entry> GuideRows()
@@ -26,8 +27,8 @@ partial class Launcher
             string id=item.Group=="Quicklinks" || item.IsShortcut || item.Group=="Your apps" || item.Id=="https://example.com" || item.Id=="15%*750" || item.Id=="(75+25)*1.18"?null:item.Id;
             bool hidden=id!=null && opt.Hidden.Contains(id);
             string group=item.Group=="Web"?"Web searches":item.Group=="Appearance"?"Appearance commands":
-                item.Group=="Tools" && item.Target==null?"Calculator":item.Group;
-            bool off=!item.IsShortcut && (!opt.On(group) || (group=="Calendar" && !CalendarOn) ||
+                item.Group=="Tools" && item.Target==null && item.Id!="!caffeine"?"Calculator":item.Group;
+            bool off=!item.IsShortcut && (!opt.On(group) || (group=="Pomodoro" && !opt.Pomodoro) || (group=="Calendar" && !CalendarOn) ||
                 (group=="Obsidian" && !VaultOn) || (group=="Spotify" && !MusicOn) ||
                 (group=="Clipboard" && opt.Minimal && !opt.History) || (group=="AI" && opt.Minimal && !opt.AIEnabled));
             return new Entry((hidden?"Hidden · ":off?"Off · ":"")+item.Label,delegate {

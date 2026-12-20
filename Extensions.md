@@ -39,7 +39,7 @@ Only the vault path and preference are saved by Raybear. The extension writes no
 
 Use `!spotify Radiohead` or `play Radiohead` to search in Spotify. The installed client takes priority with a web fallback. Opening a result does not guarantee playback. The existing media controls use Windows media keys.
 
-For categories, try `!song Reckoner`, `!album In Rainbows` or `!playlist study`. Without a connection these offer general Spotify search. To get up to ten filtered matches inside Raybear, connect the optional Spotify Web API integration.
+For categories, try `!play Reckoner` (also `!song Reckoner`), `!album In Rainbows` or `!playlist study`. Without a connection these offer general Spotify search. To get up to ten filtered matches inside Raybear, connect the optional Spotify Web API integration.
 
 1. Sign into https://developer.spotify.com/dashboard and create a personal Web API app. Spotify requires Premium for the personal app owner. Availability and limits depend on your account.
 2. Register the loopback redirect URI `http://127.0.0.1:8000/` including the trailing slash. Save it. The actual temporary loopback port varies with PKCE.

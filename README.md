@@ -1,4 +1,4 @@
-# raybear 0.20.0 for Windows
+# raybear 0.20.9 for Windows
 
 A minimal Windows app launcher with optional commands and integrations. For the source package, run `build.cmd test` on Windows before starting Raybear. The Windows package includes the executable. See [sharing and release instructions](SHARING.md).
 
@@ -142,6 +142,18 @@ For the six text tools, type text after the command or leave it blank to preview
 - In cloud mode, submitted text and recent chat context go to the chosen provider. Follow-ups include up to six prior exchanges within 64,000 characters. Provider data policies and API charges apply. raybear does not save chat transcripts to disk. Copy reply can place text in clipboard history.
 - Requests have a three-minute timeout. For an access error check the selected provider, model and key. For quota errors check the provider dashboard. No automatic provider fallback is used.
 
+## Switch sounds
+
+Enable Settings → Features → Notification sounds to hear a short rising or falling cue when a setting switches on or off. Turning sounds off plays one final off cue. Saving the same state, changing a model name, browsing settings or starting Raybear is silent. The build embeds toggle-on.wav and toggle-off.wav alongside the existing reminder and Pomodoro clips.
+
+## Pomodoro
+
+**Automatic set** — With Pomodoro enabled and a dot prefix, run `.pomo auto`. Raybear runs four 25-minute focus rounds. Rounds 1–3 each get a 5-minute break. Round 4 gets a 15-minute long break, then the timer stops. The full set takes 130 minutes. Each focus starts and ends with the corresponding embedded sound when notification sounds are on. The bar shows the current round out of four. Use `.pomo auto 50m 10m 20m` to customize focus, short and long breaks, or `.pomo auto 5s 3s 6s` for a 35-second test. Pause, resume, status and stop work during the whole set.
+
+Turn on Pomodoro in Settings → Features. Enable Notification sounds for the two embedded focus cues. The default prefix is `!`. With the dot prefix, use `.pomo` or `.focus` to begin 25 minutes of focus. The timer automatically switches to a 5-minute break, or a 15-minute break after every fourth completed focus session. In manual mode the next focus starts only when you ask. Use `.pomo 50m 10m 20m` to set focus, short break and long break for this round. Each duration accepts 1 second to 4 hours using s, m or h. Try `.pomo 10s 5s 5s` for a quick test.
+
+The bar appears for up to five seconds at the start of each phase and when you request status, pause or resume. The timer continues in the background. Click the countdown to pause or resume. The × hides the bar until the next phase. Other alerts take priority. Use `.pomo status` to bring it back, `.pomo pause` or `.pomo resume` to control it, and `.pomo stop` to cancel and reset the cycle. The timer and round count live in memory and reset on quit or when you disable Pomodoro. The start sound plays only on a new focus session. The end sound plays when focus finishes naturally. Break completion is visual and silent.
+
 ## Reminders
 
 Press Alt+Space, type !remind 15m and press Enter. Add a message if you like, for example !remind 1h Check the export. Use one whole number with s, m, h or d for up to 365 days. !remind 10s is a quick sound test. Run reminders:list to see pending reminders and select one to cancel it.
@@ -186,6 +198,7 @@ If you enabled launch at sign-in in Raymarch, turn it off there first. Quit Raym
 - Search tolerates common typos in application and command names, including swapped letters. Four to six characters allow one edit, seven or more allow two up to 40 characters.
 - With Windows enabled, Enter on an app focuses a matching open window or offers a choice when several match. Matching uses process names and title endings, so some apps may launch normally. Ctrl+Enter requests a fresh launch. Single-instance apps may reuse a window.
 - Ctrl+Tab inside raybear or windows:switch lists visible, non-cloaked windows, including minimized apps. Type a title or process name. Assign a global shortcut via Ctrl+B on windows:switch if desired.
+- **Settings → Features → Now Playing bar** is off by default. Enable it alongside the Spotify extension or Media commands. After a Raybear Spotify search or result, start a track in Spotify desktop within a minute. For media:play_pause, media:next and media:previous the bar watches the current Windows media session for eight seconds. A new or resumed track shows a silent six-second bar with its title, artist and cover if supplied. A music note replaces missing artwork. Reminders take priority. Search alone does not start playback. The Spotify web fallback does not identify itself as Spotify desktop. Unsupported players or disabled Windows media integration can leave the bar silent. No extra credentials are needed. No playback history is saved.
 - Spotify, :spotify radiohead, spotify radiohead and play radiohead prefer the installed client. The search commands open results without starting playback. A client without working URI support may open its home screen. The web player is the fallback when no client is found. The :spotify prefix is reserved even in older Links settings.
 
 ## Startup troubleshooting
@@ -226,7 +239,8 @@ The default font is bundled Fira Code. Windows supplies system icons. Actual app
 - Open files:search to filter local names under Desktop, Documents and Downloads. It scans four levels deep, up to 3,000 files per folder. files:recent and files:downloads show up to 400 items. Downloads assumes the standard user folder.
 - Use screenshot:area for Windows snipping. Pick Color freezes the visible desktop until you click a pixel to copy its HEX value or press Esc. Color History lasts until quit.
 - Open symbols:emoji for common symbols, or enter U+1F680 there. symbols:windows opens the Windows picker. For paste actions, open the launcher by hotkey from the target field. If focus changes, paste manually.
-- windows:procs shows process IDs and memory. windows:ports lists TCP listeners. Enter copies the PID or address. Device and uninstall commands open Windows Settings. Media commands target the active Windows media session. transcribe:dictate invokes Windows voice typing. caffeine:toggle keeps the display awake until toggled off or quit.
+- windows:procs shows process IDs and memory. windows:ports lists TCP listeners. Enter copies the PID or address. Device and uninstall commands open Windows Settings. Media commands target the active Windows media session. transcribe:dictate invokes Windows voice typing. Enable Tools in Settings → Features for `caffeine:toggle` or `!caffeine`. Use `!caffeine 25m` or `!caffeine 2h` for a timed session (1 second to 24 hours), `!caffeine status` to check it and `!caffeine off` to stop. The silent top bar closes after three seconds. Closing the bar keeps the session running. Disabling Tools or quitting releases the request. Manual sleep still works.
+- With the Spotify extension enabled, use `!play Reckoner` or the older `!song Reckoner` to search. With a dot prefix use `.play Reckoner`. Start playback in Spotify if the result opens a search. Existing Quicklinks called play or caffeine take priority. Rename those links if needed.
 
 ## Data and settings
 
@@ -242,6 +256,6 @@ This preview omits the original vault, autofill, Lua plug-in runtime, embeddings
 
 ## Verify or rebuild
 
-Quit the app first. In Command Prompt run build.cmd test in this folder. The script uses the .NET Framework compiler, builds the GUI and runs 360 checks. No NuGet packages are needed. The packaged AnyCPU executable was compiled with Mono against Microsoft .NET Framework 4.8 reference assemblies (Microsoft.NETFramework.ReferenceAssemblies.net48 1.0.3) and the checks ran under Linux. Streaming, Spotify and Google Calendar tests use simulated responses. Live Windows desktop behaviour, Credential Manager and paid provider calls have not been verified.
+Quit the app first. In Command Prompt run build.cmd test in this folder. The script uses the .NET Framework compiler, builds the GUI and runs 440 checks. No NuGet packages are needed. The packaged AnyCPU executable was compiled with Mono against Microsoft .NET Framework 4.8 reference assemblies (Microsoft.NETFramework.ReferenceAssemblies.net48 1.0.3) and the checks ran under Linux. Streaming, Spotify and Google Calendar tests use simulated responses. Live Windows desktop behaviour, Credential Manager and paid provider calls have not been verified.
 
 For a first Windows smoke test, launch Notepad from the panel, open the panel again from Notepad, try a symbol paste, bind a spare shortcut to Pick Color, then quit from the tray and confirm the shortcut is released. Test sign-in launch separately if enabled.

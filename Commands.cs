@@ -81,12 +81,12 @@ partial class Launcher
     void ToggleHistory()
     {
         opt.History = !opt.History;
+        if(!Save(config,opt)){opt.History=!opt.History;return;}
         ClearClips();
         SyncClipboard();BindKeys();
         if (opt.History) QueueClipboard();
-        Save(config, opt);
         Open(false);
-        Notice(opt.History ? "History on · RAM only" : "History cleared and off");
+        Notice(opt.History ? "History on · RAM only" : "History cleared and off",false);
     }
     Entry FileItem(string file, string kind)
     {
@@ -294,16 +294,7 @@ partial class Launcher
         Add("media:next", "\uE893", () => NativeMedia(Keys.MediaNextTrack), "spotify skip");
         Add("media:previous", "\uE892", () => NativeMedia(Keys.MediaPreviousTrack), "spotify back");
         Add("windows:ports", "\uE774", Ports, "network tcp listeners");
-        Add("caffeine:toggle", "\uE945",
-            () =>
-            {
-                bool next = !awake;
-                if (Native.SetThreadExecutionState(next ? 0x80000003u : 0x80000000u) == 0)
-                    throw new Exception("Could not change sleep state");
-                awake = next;
-                Notice(awake ? "Keeping screen awake until toggled or quit" : "Normal sleep restored");
-            },
-            "sleep awake");
+        Add("caffeine:toggle", "\uE945", () => ChangeCaffeine(!awake,0), "sleep awake");
         Add("transcribe:dictate", "\uE720", () => Later(() => Native.Chord(Keys.LWin, Keys.H), true),
             "voice typing");
         Add("symbols:windows", "\uE76E", () => Later(() => Native.Chord(Keys.LWin, Keys.OemPeriod), true),
@@ -362,7 +353,7 @@ partial class Launcher
     void NativeMedia(Keys k)
     {
         Hide();
-        Native.Chord(k);
+        PlayWithBar(false,()=>Native.Chord(k));
     }
     void Special(string q)
     {
@@ -384,6 +375,8 @@ partial class Launcher
             if((!opt.Minimal || VaultOn) && VaultQuery(cmd))return;
             if((!opt.Minimal || MusicOn) && MusicQuery(cmd))return;
             if((!opt.Minimal || opt.AIEnabled) && AIQuery(cmd))return;
+            if(opt.Pomodoro && PomoQuery(cmd))return;
+            if(opt.On("Tools") && CaffeineQuery(cmd))return;
             if(opt.On("Reminders") && ReminderQuery(cmd))return;
         }
 
@@ -494,7 +487,8 @@ partial class Launcher
                 new Entry("Launch at sign-in · " + (File.Exists(start) ? "on" : "off"),
                           () =>
                           {
-                              if (File.Exists(start))
+                              bool wasEnabled=File.Exists(start);
+                              if (wasEnabled)
                                   File.Delete(start);
                               else
                               {
@@ -505,6 +499,8 @@ partial class Launcher
                                   link.Arguments = "--hidden";
                                   link.Save();
                               }
+                              bool enabledNow=File.Exists(start);
+                              if(opt.Sounds && enabledNow!=wasEnabled)NotificationSound.Toggle(enabledNow);
                               GoBack();
                               Settings();
                           },

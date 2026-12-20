@@ -248,6 +248,122 @@ class Checks
     }
     static void Main()
     {
+        var settings=Options.Fresh();
+        var muted=new ToggleStates(settings);
+        Check(muted.CueSince(null)==null,"silent initial settings");
+        settings.Compact=!settings.Compact;
+        Check(new ToggleStates(settings).CueSince(muted)==null,"mute settings cues");
+        settings.Sounds=true;
+        var audible=new ToggleStates(settings);
+        Check(audible.CueSince(muted)==true,"unmute cue");
+        Check(new ToggleStates(settings).CueSince(audible)==null,"no duplicate cue");
+        settings.Minimal=false;
+        var expandedSettings=new ToggleStates(settings);
+        Check(expandedSettings.CueSince(audible)==true,"show inactive is on");
+        settings.Disabled.Remove("Tools");
+        var toolsOn=new ToggleStates(settings);
+        Check(toolsOn.CueSince(expandedSettings)==true,"tool group enabled");
+        settings.Disabled.Add("Tools");
+        Check(new ToggleStates(settings).CueSince(toolsOn)==false,"tool group disabled");
+        settings.OllamaModel="different";
+        Check(new ToggleStates(settings).CueSince(expandedSettings)==null,"model edits silent");
+        settings.SpotifyEnabled=true;
+        Check(new ToggleStates(settings).CueSince(expandedSettings)==true,"extension toggle");
+        settings.Sounds=false;
+        Check(new ToggleStates(settings).CueSince(expandedSettings)==false,"final off cue");
+        var dot=new Options { Prefix="." };
+        Check(!Options.Fresh().Pomodoro,"Pomodoro off initially");
+        Check(dot.ParseCommand(".pomo 50m")=="!pomo 50m" && dot.ParseCommand(".focus")=="!focus","Pomodoro prefix");
+        Check(PomoClock.Parse("").SequenceEqual(new[]{1500,300,900}),"default durations");
+        Check(PomoClock.Parse("50m 10m 1h").SequenceEqual(new[]{3000,600,3600}),"custom durations");
+        Check(PomoClock.Parse("0m")==null && PomoClock.Parse("5h")==null && PomoClock.Parse("oops")==null && PomoClock.Parse("1m 1m 1m 1m")==null,"reject invalid durations");
+        var timer=new PomoClock();
+        timer.Start(100,5,3,7);
+        Check(timer.Seconds(101)==5 && timer.Seconds(1100)==4,"round countdown up");
+        timer.Toggle(1100);
+        Check(timer.Tick(10100)==0 && timer.Paused && timer.Seconds(10100)==4,"pause survives elapsed time");
+        timer.Toggle(10100);
+        Check(timer.Tick(14099)==0 && timer.Seconds(14099)==1,"resume exact remaining");
+        Check(timer.Tick(14100)==1 && timer.Resting && timer.Duration==3,"end focus once");
+        Check(timer.Tick(14101)==0 && timer.Rounds==1,"prevent duplicate chime");
+        Check(timer.Tick(17100)==2 && !timer.Active && timer.Finished,"manual next round");
+        for(int i=0;i<3;i++){timer.Start(20000,5,3,7);timer.Tick(25000);}
+        Check(timer.Rounds==4 && timer.Resting && timer.Duration==7,"long break after four");
+        Check(timer.Tick(32000)==2 && timer.Tick(33000)==0,"end long break once");
+        timer.Start(34000,5,3,7);
+        Check(timer.Tick(44000)==1 && timer.Finished && !timer.Active,"late tick crosses both phases");
+        Check(dot.ParseCommand(".play 15 Step")=="!play 15 Step","play prefix");
+        Check(dot.ParseCommand(".song 15 Step")=="!song 15 Step","song compatibility");
+        Check(dot.ParseCommand(".playlist first")=="!playlist first","playlist unchanged");
+        Check(dot.ParseCommand(".caffeine 1h")=="!caffeine 1h","caffeine prefix");
+        Check(!Options.Fresh().Available(new Entry("!caffeine",null)),"caffeine disabled initially");
+        Check(CaffeineSeconds.Parse("25m")==1500,"minutes");
+        Check(CaffeineSeconds.Parse("24H")==86400,"hours");
+        Check(CaffeineSeconds.Parse("1s")==1,"seconds");
+        Check(CaffeineSeconds.Parse("0m")==0 && CaffeineSeconds.Parse("25h")==0,"bounds");
+        Check(CaffeineSeconds.Parse("999999999999h")==0 && CaffeineSeconds.Parse("bad")==0,"malformed duration");
+        var peek=new PomoPeek();
+        var running=new PomoClock();
+        running.Start(0,1500,300,900,true);
+        peek.Open(0);
+        for(int ms=0;ms<=4000;ms+=1000)running.Tick(ms);
+        Check(peek.Visible(4000) && !peek.Visible(4800),"countdown ticks do not extend peek");
+        Check(!peek.Visible(5000) && running.Active && running.Seconds(5000)==1495,"hidden timer continues");
+        peek.Open(6000);
+        Check(peek.Visible(10000) && !peek.Visible(11000),"status peek reopens once");
+        running.Toggle(12000);
+        peek.Open(12000);
+        Check(!peek.Visible(17000) && running.Paused && running.Seconds(17000)==1488,"paused peek expires");
+        peek.Open(18000);
+        peek.Clear();
+        Check(!peek.Visible(18001),"manual dismissal");
+        Check(PomoRing.Steps(0)==0 && PomoRing.Steps(float.NaN)==0 && PomoRing.Steps(0.00001f)==0,"no tiny progress arc");
+        Check(PomoRing.Steps(1)==72 && PomoRing.Steps(0.5f)==36,"full and half ring");
+        foreach(float scale in new[]{0.75f,1f,1.25f,1.5f,2f}) {
+            using(var surface=new Bitmap(160,160))
+            using(var g=Graphics.FromImage(surface)) {
+                g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                for(int i=0;i<=144;i++)PomoRing.Paint(g,scale,i/144f,Color.LightGreen);
+                Check(surface.GetPixel((int)(35*scale),(int)(24*scale)).A>0,"render progress "+scale);
+            }
+        }
+        bool automatic;
+        Check(PomoClock.Parse("auto",out automatic).SequenceEqual(new[]{1500,300,900}) && automatic,"auto defaults");
+        Check(PomoClock.Parse("auto 5s 3s 6s",out automatic).SequenceEqual(new[]{5,3,6}) && automatic,"auto custom");
+        Check(PomoClock.Parse("automatic",out automatic)==null && !automatic,"auto exact token");
+        Check(PomoClock.Parse("auto 1m 0s",out automatic)==null,"auto rejects zero");
+        timer.Start(0,5,3,6,true);
+        Check(timer.Automatic && timer.Rounds==0,"auto starts fresh after manual");
+        long at=0;
+        for(int round=1;round<=4;round++) {
+            at+=5000;
+            Check(timer.Tick(at)==1 && timer.Rounds==round && timer.Resting,"end focus "+round);
+            Check(timer.Duration==(round==4?6:3) && timer.Tick(at)==0,"break and no double chime "+round);
+            at+=round==4?6000:3000;
+            Check(timer.Tick(at)==(round==4?2:3) && !timer.Resting && timer.Active==(round!=4),"exit break "+round);
+        }
+        Check(timer.Finished && timer.Tick(at+100000)==0 && timer.Rounds==4,"never start a fifth round");
+        timer.Start(0,5,3,6,true);
+        Check(timer.Tick(16500)==3 && timer.Rounds==2 && timer.Remaining(16500)==4500,"catch up without drift");
+        timer.Toggle(17000);
+        Check(timer.Tick(50000)==0 && timer.Remaining(50000)==4000,"pause auto");
+        timer.Toggle(50000);
+        Check(timer.Tick(54000)==1 && timer.Rounds==3,"resume auto");
+        timer.Start(0,1500,300,900,true);
+        Check(timer.Tick(6900000)==1 && timer.Rounds==4 && timer.Duration==900,"long break after 115 minutes");
+        Check(timer.Tick(7800000)==2 && timer.Finished,"default set ends at 130 minutes");
+        timer.Start(0,5,3,6);
+        Check(!timer.Automatic && timer.Rounds==0 && timer.Tick(5000)==1 && timer.Tick(8000)==2 && !timer.Active,"manual after auto");
+        Check(!Options.Fresh().NowPlaying,"music bar opt-in");
+        Check(PlaybackRule.IsSpotify("SpotifyAB.SpotifyMusic_xyz!Spotify"),"Store client");
+        Check(PlaybackRule.IsSpotify("spotify.exe"),"desktop client");
+        Check(!PlaybackRule.IsSpotify("firefox.exe"),"ignore unrelated browser");
+        Check(!PlaybackRule.Confirmed("old","old","old"),"search alone is silent");
+        Check(!PlaybackRule.Confirmed(null,null,null),"pause is silent");
+        Check(!PlaybackRule.Confirmed("one","two","three"),"ignore fast skips");
+        Check(PlaybackRule.Confirmed(null,"song","song"),"resume");
+        Check(PlaybackRule.Confirmed("old","new","new"),"new track");
+        Check(PlaybackRule.Line("  A & B\nC   ")=="A & B C","single line song");
         var cfg = new Options();
         var usage = new Dictionary<string, Hit>();
         var items =

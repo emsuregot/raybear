@@ -48,6 +48,7 @@ partial class Launcher : Form
         base.SetVisibleCore(value);
     }
 
+    ToggleStates savedSwitches;
     bool Save(string file, object value)
     {
         try
@@ -57,6 +58,12 @@ partial class Launcher : Form
                 File.Replace(file + ".new", file, null);
             else
                 File.Move(file + ".new", file);
+            if(file==config && ReferenceEquals(value,opt)) {
+                var current=new ToggleStates(opt);
+                bool? cue=current.CueSince(savedSwitches);
+                savedSwitches=current;
+                if(cue.HasValue)NotificationSound.Toggle(cue.Value);
+            }
             return true;
         }
         catch (Exception ex)
@@ -65,7 +72,7 @@ partial class Launcher : Form
             return false;
         }
     }
-    void Notice(string text)
+    void Notice(string text, bool chime=true)
     {
         if (art != null && art.VisibleRows == 0 && Visible)
         {
@@ -75,7 +82,7 @@ partial class Launcher : Form
         status = text;
         Invalidate();
         if (String.IsNullOrWhiteSpace(text)) return;
-        if(opt.Sounds)NotificationSound.Play();
+        if(chime && opt.Sounds)NotificationSound.Play();
         if (!Visible && tray != null)
             tray.ShowBalloonTip(3000, "raybear", text, ToolTipIcon.Info);
     }
@@ -104,6 +111,7 @@ partial class Launcher : Form
         }
         else
             Save(config, opt);
+        savedSwitches=new ToggleStates(opt);
         try
         {
             usage = json.Deserialize<Dictionary<string, Hit>>(File.ReadAllText(stats)) ?? usage;
@@ -677,10 +685,13 @@ partial class Launcher : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         ReleaseKeys();
+        StopPlayingBar();
         if (musicCancel != null) musicCancel.Cancel();
         if (calendarJob != null) calendarJob.Cancel();
         Native.RemoveClipboardFormatListener(Handle);
         if (clipboardRetry != null) clipboardRetry.Dispose();
+        StopPomo();
+        CloseCaffeineBar();
         if (awake)
             Native.SetThreadExecutionState(0x80000000);
         StopAI();

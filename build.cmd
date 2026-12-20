@@ -7,7 +7,7 @@ if not exist "%CSC%" (echo .NET Framework compiler unavailable. & exit /b 1)
 set "FLAGS=/nologo /codepage:65001 /optimize+ /platform:anycpu /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Security.dll /r:System.Web.dll /r:Microsoft.CSharp.dll"
 set "FONT="
 if exist FiraCode-Regular.ttf set "FONT=/resource:FiraCode-Regular.ttf,FiraCode-Regular.ttf"
-"%CSC%" %FLAGS% %FONT% /resource:bear.gif,bear.gif /resource:reminder.wav,reminder.wav /target:winexe /win32icon:raybear.ico /out:raybear.exe *.cs || exit /b 1
+"%CSC%" %FLAGS% %FONT% /resource:bear.gif,bear.gif /resource:reminder.wav,reminder.wav /resource:pomodoro-start.wav,pomodoro-start.wav /resource:pomodoro-end.wav,pomodoro-end.wav /resource:toggle-on.wav,toggle-on.wav /resource:toggle-off.wav,toggle-off.wav /target:winexe /win32icon:raybear.ico /out:raybear.exe *.cs || exit /b 1
 if /i not "%1"=="test" exit /b 0
 "%CSC%" %FLAGS% /out:tests\Checks.exe Core.cs Quicklinks.cs Release.cs ReleaseInfo.cs Preferences.cs Theme.cs ThemeFonts.cs Panel.cs Cloud.cs LocalModel.cs ChatArt.cs Keybinds.cs Calendar.cs Agenda.cs SpotifySearch.cs Vault.cs tests\Checks.cs || exit /b 1
 tests\Checks.exe

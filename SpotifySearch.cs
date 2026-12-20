@@ -63,3 +63,19 @@ internal sealed class SpotifyAccess
         return Decode(GoogleCalendar.Api(url,access),kind);
     }
 }
+
+internal static class PlaybackRule
+{
+    public static bool Confirmed(string before, string previous, string current)
+    {
+        return !String.IsNullOrWhiteSpace(current) && current!=before && previous==current;
+    }
+    public static bool IsSpotify(string source)
+    {
+        return !String.IsNullOrEmpty(source) && source.IndexOf("Spotify",StringComparison.OrdinalIgnoreCase)>=0;
+    }
+    public static string Line(string input)
+    {
+        return (input??"").Replace('\r',' ').Replace('\n',' ').Replace('\t',' ').Trim();
+    }
+}

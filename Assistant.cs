@@ -54,7 +54,7 @@ partial class Launcher
         {
             if (Visible)
                 Open(false);
-            Notice(opt.AIEnabled ? "AI on · " + opt.EngineName() : "AI off");
+            Notice(opt.AIEnabled ? "AI on · " + opt.EngineName() : "AI off",false);
         }
     }
     void ConfigureCloud()
@@ -183,7 +183,7 @@ partial class Launcher
                            }
                            f.Close();
                            Open(false);
-                           Notice(opt.AIEnabled ? "Cloud AI on · " + p.Name : "Cloud AI off");
+                           Notice(opt.AIEnabled ? "Cloud AI on · " + p.Name : "Cloud AI off",false);
                        }
                        catch (ArgumentException ex)
                        {

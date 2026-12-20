@@ -18,6 +18,7 @@ partial class Launcher
     {
         bool old=opt.SpotifyEnabled;opt.SpotifyEnabled=enabled;
         if(!Save(config,opt))opt.SpotifyEnabled=old;
+        if(!MusicOn) StopPlayingBar();
         BindKeys();SetPage(MusicRows(),"Spotify","",0);
     }
     List<Entry> MusicRows()
@@ -29,7 +30,7 @@ partial class Launcher
         if(MusicOn)
         {
             list.Add(new Entry("Search in Spotify",()=>CommandDraft(opt.Display("!spotify ")),"♫","App"));
-            foreach(var v in new[]{"!song ","!album ","!playlist "})
+            foreach(var v in new[]{"!play ","!album ","!playlist "})
             {
                 string cmd=opt.Display(v);
                 list.Add(new Entry(cmd,()=>CommandDraft(cmd),"♫",connected?"Raybear":"App"));
@@ -65,7 +66,7 @@ partial class Launcher
         Hide();string message;
         try{
             await Task.Run(()=>new SpotifyAccess{client=id}.Connect(musicFile,job.Token));
-            message="Spotify connected · try "+opt.Prefix+"song Radiohead";
+            message="Spotify connected · try "+opt.Prefix+"play Radiohead";
         }
         catch(Exception ex){message=ApiError(ex);}
         finally {musicCancel=null;job.Dispose();}
@@ -76,11 +77,12 @@ partial class Launcher
     }
     bool MusicQuery(string q)
     {
-        var parts=q.Split(new[]{' '},2);string cmd=parts[0].ToLowerInvariant();
-        if(!new[]{"!song","!album","!playlist","!spotify"}.Contains(cmd))return false;
+        var parts=q.Split(new[]{' ','\t'},2);string cmd=parts[0].ToLowerInvariant();
+        if(cmd=="!song")cmd="!play";
+        if(!new[]{"!play","!album","!playlist","!spotify"}.Contains(cmd))return false;
         shown.Clear();
         if(!MusicOn || musicBusy){shown.Add(new Entry(musicBusy?"Spotify busy · manage":"Enable Spotify",MusicMenu));return true;}
-        string kind=cmd=="!song"?"track":cmd.Substring(1);
+        string kind=cmd=="!play"?"track":cmd.Substring(1);
         string term=parts.Length==2?parts[1].Trim():"";
         if(term==""){shown.Add(new Entry("Type a search after "+opt.Display(cmd),()=>CommandDraft(opt.Display(cmd)+" ")));return true;}
         if(kind!="spotify" && File.Exists(musicFile))

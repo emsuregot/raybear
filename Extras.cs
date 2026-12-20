@@ -35,7 +35,9 @@ partial class Launcher
                                  String.IsNullOrEmpty(r.Message));
         pulse.Tick += delegate
         {
+            TickPomo();
             long now=DateTime.UtcNow.Ticks;
+            if(awake && caffeineUntil>0 && now>=caffeineUntil) ChangeCaffeine(false,0);
             var due=reminders.Count!=0 && opt.On("Reminders") ? reminders.FindAll(r=>r.Due<=now) : null;
             if (due!=null && due.Count > 0)
             {
@@ -55,7 +57,7 @@ partial class Launcher
         VisibleChanged += delegate { UpdatePulse(); };
         UpdatePulse();
     }
-    void UpdatePulse(){pulse.Enabled=(Visible && (page=="CPU usage" || (opt.Indicators && source==root && art.VisibleRows>0))) || (opt.On("Reminders") && reminders.Count>0);}
+    void UpdatePulse(){pulse.Enabled=(pomo.Active && !pomo.Paused) || (awake && caffeineUntil>0) || (Visible && (page=="CPU usage" || (opt.Indicators && source==root && art.VisibleRows>0))) || (opt.On("Reminders") && reminders.Count>0);}
     void RefreshRunning()
     {
         if(!opt.Indicators)return;
@@ -86,17 +88,18 @@ partial class Launcher
     void Compact()
     {
         opt.Compact = !opt.Compact;
-        Save(config, opt);
+        if(!Save(config,opt)){opt.Compact=!opt.Compact;return;}
         Open(false);
     }
     void Indicators()
     {
-        opt.Indicators = !opt.Indicators;UpdatePulse();
+        opt.Indicators = !opt.Indicators;
+        if(!Save(config,opt)){opt.Indicators=!opt.Indicators;return;}
+        UpdatePulse();
         if(!opt.Indicators)foreach(var e in root)e.Running=false;
-        Save(config, opt);
         RefreshRunning();
         Open(false);
-        Notice(opt.Indicators ? "Running dots on" : "Running dots off");
+        Notice(opt.Indicators ? "Running dots on" : "Running dots off",false);
     }
     void Packs()
     {
@@ -142,14 +145,14 @@ partial class Launcher
             () =>
             {
                 opt.Images = !opt.Images;
-                Save(config, opt);
+                if(!Save(config,opt)){opt.Images=!opt.Images;return;}
                 foreach (var c in clips.Where(t => t.Png != null).ToList())
                 {
                     c.Release();
                     clips.Remove(c);
                 }
                 Notice(opt.Images ? (opt.History ? "Images on" : "Enable clipboard history first")
-                                  : "Image history off and cleared");
+                                  : "Image history off and cleared",false);
             },
             "toggle image capture");
     }
@@ -276,11 +279,13 @@ partial class Launcher
     void Alert(List<BearReminder> due)
     {
         string message = string.Join(Environment.NewLine, due.Select(r => r.Message));
+        CloseCaffeineBar();
+        if (playingBar!=null) playingBar.Close();
         if (activeReminder == null || activeReminder.IsDisposed)
         {
             activeReminder = new ReminderPopup(message, Icon, Theme.Current.EffectiveFont(opt.Font));
-            activeReminder.FormClosed += delegate { activeReminder = null; };
-            activeReminder.Show();
+            activeReminder.FormClosed += delegate { activeReminder = null; RefreshPomo(); };
+            RefreshPomo(); activeReminder.Show();
         }
         else
         {
@@ -353,6 +358,9 @@ class ReminderPopup : Form
     readonly Timer motion = new Timer { Interval = 15 };
     readonly Stopwatch clock = new Stopwatch();
     readonly Font body, caption;
+    const TextFormatFlags BaseText = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix |
+                                     TextFormatFlags.PreserveGraphicsClipping;
+    const TextFormatFlags BodyText = BaseText | TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl;
     readonly Rectangle work;
     readonly float scale;
     readonly Color accent = Theme.Current.Accent;
@@ -360,14 +368,33 @@ class ReminderPopup : Form
     string message;
     Rectangle viewport, track, thumb;
     int count = 1, scroll, limit, dragY, dragStart;
-    bool dragging, leaving;
+    bool dragging, leaving, simplePomo;
+    internal bool IsLeaving { get { return leaving; } }
     int P(int n) { return (int)Math.Round(n * scale); }
     protected override bool ShowWithoutActivation { get { return true; } }
 
-    public ReminderPopup(string text, Icon icon, string family)
+    readonly Action pomoAction;
+    string pomoTitle;
+    float pomoFraction;
+    public void SetPomodoro(string heading,string text,float fraction)
+    {
+        pomoTitle=heading;
+        message=text;
+        pomoFraction=Math.Max(0,Math.Min(1,fraction));
+        AccessibleDescription=heading+" "+text;
+        Invalidate();
+    }
+    readonly string caffeine;
+    readonly string artist;
+    readonly Bitmap cover;
+    public ReminderPopup(string text, Icon icon, string family, string performer=null, Bitmap artwork=null, string caffeineLabel=null, Action pomoClick=null)
     {
         Icon = icon;
-        Text = "raybear · Reminder";
+        artist=performer;
+        cover=artwork;
+        caffeine=caffeineLabel;
+        pomoAction=pomoClick;
+        Text = pomoClick!=null ? "raybear · Pomodoro" : caffeine!=null ? "raybear · "+caffeine : artist==null ? "raybear · Reminder" : "raybear · Now Playing";
         message = text;
         AccessibleName = Text;
         AutoScaleMode = AutoScaleMode.None;
@@ -379,8 +406,8 @@ class ReminderPopup : Form
         work = Screen.FromPoint(Cursor.Position).WorkingArea;
         using (var g = CreateGraphics())
             scale = Math.Min(g.DpiX / 96f, Math.Min(work.Width / 410f, work.Height / 250f));
-        body = ThemeFonts.Face(family, P(15));
-        caption = ThemeFonts.Face(family, P(12));
+        body = ThemeFonts.Face(family, P(16));
+        caption = ThemeFonts.Face(family, P(14));
         dismiss = new Button { AccessibleName = "Dismiss reminders", TabStop = false,
             FlatStyle = FlatStyle.Flat, BackColor = Color.Black, Cursor = Cursors.Hand };
         dismiss.FlatAppearance.BorderSize = 0;
@@ -397,6 +424,13 @@ class ReminderPopup : Form
             }
         };
         dismiss.Click += delegate { Dismiss(); };
+        if(pomoAction!=null) {
+            dismiss.AccessibleName="Hide Pomodoro";
+            Cursor=Cursors.Hand;
+            MouseClick+=delegate(object sender, MouseEventArgs e) { if(e.Button==MouseButtons.Left)pomoAction(); };
+        }
+        else if(caffeine!=null) dismiss.AccessibleName="Dismiss caffeine status";
+        else if(artist!=null) dismiss.AccessibleName="Dismiss Now Playing";
         Controls.Add(dismiss);
         motion.Tick += delegate { Animate(); };
         LayoutBar();
@@ -404,12 +438,34 @@ class ReminderPopup : Form
     }
     void LayoutBar()
     {
+        if(artist!=null) {
+            AccessibleDescription=message+" "+artist;
+            ClientSize=new Size(P(406),P(88));
+            Location=new Point(work.Left+(work.Width-Width)/2,work.Top+P(14));
+            dismiss.Bounds=new Rectangle(Width-P(48),P(27),P(34),P(34));
+            Shape(0);
+            return;
+        }
         AccessibleDescription = message;
+        if(pomoAction!=null) {
+            ClientSize=new Size(P(316),P(76));
+            Location=new Point(work.Left+(work.Width-Width)/2,work.Top+P(14));
+            dismiss.Bounds=new Rectangle(Width-P(48),P(21),P(34),P(34));
+            Shape(0);
+            return;
+        }
         int width = P(388), textWidth = width - P(128);
-        int height;
+        int height, top;
         using (var g = CreateGraphics())
-            height = (int)Math.Ceiling(g.MeasureString(message,body,textWidth).Height) + P(2);
-        viewport = new Rectangle(P(62), P(34), textWidth, Math.Min(height,P(136)));
+        {
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SystemDefault;
+            var bounds = new Size(textWidth, Int32.MaxValue);
+            int labelHeight = TextRenderer.MeasureText(g, "Reminder", caption, bounds,
+                BaseText | TextFormatFlags.SingleLine).Height;
+            top = Math.Max(P(35), P(14) + labelHeight + P(2));
+            height = TextRenderer.MeasureText(g, message, body, bounds, BodyText).Height + P(2);
+        }
+        viewport = new Rectangle(P(64), top, textWidth, Math.Min(height,P(136)));
         ClientSize = new Size(width, Math.Max(P(72),viewport.Bottom + P(15)));
         Location = new Point(work.Left + (work.Width - Width)/2, work.Top + P(14));
         dismiss.Bounds = new Rectangle(Width-P(48),P(19),P(34),P(34));
@@ -442,7 +498,7 @@ class ReminderPopup : Form
         Opacity = progress;
         Top = work.Top + (int)(P(14)*progress);
     }
-    void Dismiss()
+    public void Dismiss()
     {
         if (leaving) return;
         if (!SystemInformation.IsMenuAnimationEnabled) { Close(); return; }
@@ -462,27 +518,56 @@ class ReminderPopup : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
+        if(pomoAction!=null) {
+            if(!simplePomo) {
+                try { PaintPomo(e.Graphics); return; }
+                catch(Exception ex) {
+                    if(!(ex is OutOfMemoryException || ex is ArgumentException || ex is ExternalException))throw;
+                    simplePomo=true;
+                    Startup.Trace("Pomodoro drawing fallback: "+ex);
+                }
+            }
+            e.Graphics.Clear(Color.Black);
+            TextRenderer.DrawText(e.Graphics,pomoTitle+"  "+message,SystemFonts.MessageBoxFont,
+                new Rectangle(P(16),0,dismiss.Left-P(20),Height),Color.White,
+                TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+            return;
+        }
         var g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SystemDefault;
         using (var path = PanelArt.Round(1,1,Width-2,Height-2,P(72)-2))
         using (var edge = new Pen(Color.FromArgb(54,54,54),scale))
             g.DrawPath(edge,path);
+        if(artist!=null) { PaintMusic(g); return; }
         using (var tint = new SolidBrush(Color.FromArgb(36,accent)))
-        using (var ink = new SolidBrush(accent))
         using (var pen = new Pen(accent,1.8f*scale)) {
             g.FillEllipse(tint,P(16),P(17),P(38),P(38));
             pen.StartCap = pen.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+            if(caffeine!=null) {
+                g.DrawLine(pen,P(25),P(33),P(40),P(33));
+                g.DrawLine(pen,P(25),P(33),P(25),P(37));
+                g.DrawArc(pen,P(25),P(31),P(15),P(13),0,180);
+                g.DrawLine(pen,P(40),P(33),P(40),P(37));
+                g.DrawArc(pen,P(37),P(33),P(7),P(7),-90,180);
+                g.DrawLine(pen,P(30),P(27),P(30),P(30));
+                g.DrawLine(pen,P(35),P(26),P(35),P(29));
+            } else {
             g.DrawEllipse(pen,P(26),P(28),P(18),P(18));
             g.DrawLine(pen,P(33),P(24),P(37),P(24));
             g.DrawLine(pen,P(42),P(30),P(44),P(28));
             g.DrawLine(pen,P(35),P(37),P(38),P(32));
-            g.DrawString(count == 1 ? "Reminder" : "Reminders · " + count,caption,ink,P(62),P(15));
+            }
         }
+        var title = new Rectangle(viewport.X, P(14), viewport.Width, viewport.Y - P(16));
+        Color label = accent.GetBrightness() < 0.45f ? Color.Gainsboro : accent;
+        TextRenderer.DrawText(g, pomoTitle ?? caffeine ?? (count == 1 ? "Reminder" : "Reminders · " + count), caption,
+            title, label, BaseText | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter |
+            TextFormatFlags.EndEllipsis);
         var state = g.Save();
-        g.SetClip(viewport);
-        g.DrawString(message,body,Brushes.White,new RectangleF(viewport.X,viewport.Y-scroll,
-                     viewport.Width,viewport.Height+limit));
+        g.SetClip(viewport, System.Drawing.Drawing2D.CombineMode.Intersect);
+        var textBounds = new Rectangle(viewport.X, viewport.Y - scroll, viewport.Width, viewport.Height + limit);
+        TextRenderer.DrawText(g, message, body, textBounds, Color.White, BodyText);
         g.Restore(state);
         if (limit > 0) {
             int h = Math.Max(P(18),(int)(track.Height*(double)track.Height/(track.Height+limit)));
@@ -490,6 +575,43 @@ class ReminderPopup : Form
             using (var path = PanelArt.Round(thumb.X,thumb.Y,thumb.Width,h,thumb.Width))
                 g.FillPath(Brushes.DimGray,path);
         }
+    }
+    void PaintPomo(Graphics g)
+    {
+        g.Clear(Color.Black);
+        g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using(var path=PanelArt.Round(1,1,Width-2,Height-2,P(72)-2))
+        using(var pen=new Pen(Color.FromArgb(54,54,54),scale))g.DrawPath(pen,path);
+        PomoRing.Paint(g,scale,pomoFraction,accent);
+        int left=P(62), width=dismiss.Left-left-P(6);
+        var flags=BaseText|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis;
+        TextRenderer.DrawText(g,pomoTitle??"Focus",caption,new Rectangle(left,P(13),width,P(22)),
+            accent.GetBrightness()<0.45f?Color.Gainsboro:accent,flags);
+        TextRenderer.DrawText(g,message,body,new Rectangle(left,P(35),width,P(26)),Color.White,flags);
+    }
+    void PaintMusic(Graphics g)
+    {
+        var tile=new Rectangle(P(19),P(16),P(56),P(56));
+        var saved=g.Save();
+        using(var path=PanelArt.Round(tile.X,tile.Y,tile.Width,tile.Height,P(14))) {
+            g.SetClip(path,System.Drawing.Drawing2D.CombineMode.Intersect);
+            if(cover!=null) {
+                g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.DrawImage(cover,tile);
+            } else {
+                using(var tint=new SolidBrush(Color.FromArgb(48,accent))) g.FillRectangle(tint,tile);
+                TextRenderer.DrawText(g,"♫",body,tile,Color.White,BaseText|TextFormatFlags.SingleLine|
+                    TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter);
+            }
+        }
+        g.Restore(saved);
+        var flags=BaseText|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis;
+        int x=P(87), w=dismiss.Left-x-P(7);
+        var color=accent.GetBrightness()<0.45f ? Color.Gainsboro : accent;
+        bool solo=String.IsNullOrWhiteSpace(artist);
+        TextRenderer.DrawText(g,"Now Playing",caption,new Rectangle(x,P(solo?21:10),w,P(21)),color,flags);
+        TextRenderer.DrawText(g,message,body,new Rectangle(x,P(solo?42:31),w,P(24)),Color.White,flags);
+        if(!solo) TextRenderer.DrawText(g,artist,caption,new Rectangle(x,P(55),w,P(21)),Color.Silver,flags);
     }
     void ScrollTo(int offset) { scroll = Math.Max(0,Math.Min(limit,offset)); Invalidate(); }
     protected override void OnMouseWheel(MouseEventArgs e)
@@ -531,7 +653,7 @@ class ReminderPopup : Form
     }
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { motion.Dispose(); body.Dispose(); caption.Dispose(); }
+        if (disposing) { motion.Dispose(); body.Dispose(); caption.Dispose(); if(cover!=null) cover.Dispose(); }
         base.Dispose(disposing);
     }
 }

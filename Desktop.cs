@@ -116,6 +116,11 @@ partial class Launcher
     void Spotify(string term, string target = null)
     {
         if((target!=null || term!="") && !MusicOn)return;
+        if(term=="" && target==null) OpenSpotify(term,target);
+        else PlayWithBar(true,()=>OpenSpotify(term,target));
+    }
+    void OpenSpotify(string term, string target)
+    {
         string uri = target ?? Catalog.SpotifyUri(term);
         string[] candidates = {
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Spotify",
