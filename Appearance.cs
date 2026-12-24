@@ -56,6 +56,7 @@ partial class Launcher
     {
         Save(config, opt);
         bool supported = WindowAppearance.Apply(this, opt);
+        if(opt.DesktopBar && opt.BarEffects)QueueBarReload();
         if (chat != null && !chat.IsDisposed) chat.RefreshWindowAppearance();
         SetPage(AppearanceRows(), "appearance · window effects", "", 0);
         if (!supported && opt.Transparent && opt.Backdrop != "None") Notice("Backdrop unavailable · using transparency",false);

@@ -1,4 +1,18 @@
-# Raybear 0.20.0 · Keybinds
+# Raybear 0.21.8 · Keybinds
+
+## Smart search
+
+Press **Alt+Space**, type **settings** and open **Smart search**. New profiles start with learning, indexing and previews off. Existing ranking preferences carry over.
+
+| Shortcut or example | What it does |
+| --- | --- |
+| Ctrl+P | Pin or unpin the selected app or command. Pinned matches appear first. Press Down in an empty compact launcher to expand it. |
+| Ctrl+I | Preview a local file or folder when inline previews are enabled. Esc returns to results. Enter opens the item. |
+| file: report | Find a file by name. |
+| folder: projects | Find a folder by name. |
+| in: river | Search inside .txt, .md and .markdown files for two or more characters. |
+| recent: | List available files from Windows Recent Items. |
+| bm: github | Match bookmark titles and web addresses from the browsers you enable. |
 
 On a new profile, press **Ctrl+,** in Raybear to enable the features you want. Under **Command prefix**, choose a symbol or type your own, then press Enter. With a dot prefix, use `.todo` wherever this guide shows `!todo`. Open `keybinds` to see your actual prefix. Ctrl+D hides or restores a command in search.
 
@@ -394,3 +408,29 @@ Enable Pomodoro in Features. Replace `!` with your command prefix.
 | `!pomo pause` / `!pomo resume` | Pause or resume |
 | `!pomo status` | Show the countdown |
 | `!pomo stop` | Cancel and reset the cycle |
+
+
+
+## Desktop bar commands
+
+Inside Desktop bar → Widgets, press Enter to hide or show the selected widget. Clear the filter, then use Ctrl+Up or Ctrl+Down on a right-side widget to move it left or right. Task icons minimize the active window, restore a minimized window or focus a background window.
+
+The factory prefix is !. Existing quicklinks with the same names take precedence.
+
+| Command | Action |
+|---|---|
+| .bar | Open bar settings |
+| .bar show / .bar hide | Enable or disable the bar |
+| .bar edit / .bar reload | Edit independent CSS or reapply bar settings |
+| .control | Open the Control Center dropdown. Select More for launcher actions |
+| Alt+M or Ctrl+Alt+M | Toggle default microphone while the bar is enabled, unless reassigned or disabled |
+| .mic | Toggle the default microphone |
+| .volume 50 | Set playback volume. A positive value unmutes speakers |
+| .brightness 70 | Set brightness on WMI-compatible built-in displays |
+| .music | Current media controls |
+| .notifications | Recent Raybear bar events |
+| .workspace add study | Create a group, then add installed applications |
+| .workspace study | Review the group before choosing Open all |
+| .workspace | Manage groups or switch windows |
+
+Workspaces store up to twelve launcher app IDs per group. They do not save window positions, tabs or documents. Removing a group leaves its apps installed. To recover from a display issue, quit the tray app, run raybear.exe --no-bar and disable Desktop bar before your next launch.

@@ -16,7 +16,7 @@ internal static class ReleaseInfo {
     & .\build.cmd test
     if ($LASTEXITCODE -ne 0) {throw 'Build or tests failed.'}
     Get-FileHash raybear.exe -Algorithm SHA256 | ForEach-Object { $_.Hash.ToLowerInvariant() + '  raybear.exe' } | Set-Content SHA256.txt -Encoding ASCII
-    Compress-Archive -Path raybear.exe,Start.cmd,FONT-LICENSE.txt,INSTALL.md,README.md,SHARING.md,PUBLISH.md,Raybear-Keybinds.md,Extensions.md,Google-Calendar-Setup.md,samples,SHA256.txt -DestinationPath Raybear-Windows.zip
+    Compress-Archive -Path raybear.exe,Start.cmd,FONT-LICENSE.txt,INSTALL.md,README.md,SHARING.md,PUBLISH.md,Raybear-Keybinds.md,Extensions.md,Google-Calendar-Setup.md,YASB.md,YASB-Active-Window.yaml,samples,SHA256.txt -DestinationPath Raybear-Windows.zip
 } else {
     $rsa = New-Object System.Security.Cryptography.RSACryptoServiceProvider
     $rsa.PersistKeyInCsp=$false

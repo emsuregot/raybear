@@ -31,6 +31,7 @@ partial class Launcher
         if(!opt.NowPlaying || !opt.On("Media")) StopPlayingBar();
         if(!opt.Pomodoro && (pomo.Active || pomo.Finished))StopPomo();
         if(!opt.On("Tools") && awake) ChangeCaffeine(false,0);
+        if(opt.DesktopBar)QueueBarReload();
         UpdatePulse();BindKeys();
         SetPage(FeatureRows(),FeaturesPage,input.Text,selected);
     }
@@ -45,7 +46,7 @@ partial class Launcher
         row("Pomodoro",opt.Pomodoro,()=>opt.Pomodoro=!opt.Pomodoro);
         row("Now Playing bar",opt.NowPlaying,()=>opt.NowPlaying=!opt.NowPlaying);
         row("Notification sounds",opt.Sounds,()=>opt.Sounds=!opt.Sounds);
-        row("Usage ranking",opt.Ranking,()=>opt.Ranking=!opt.Ranking);
+        row("Adaptive ranking",opt.Ranking,()=>opt.Ranking=!opt.Ranking);
         row("Show inactive commands and extra tray items",!opt.Minimal,()=>opt.Minimal=!opt.Minimal);
         return list;
     }

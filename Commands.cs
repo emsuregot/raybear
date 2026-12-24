@@ -126,43 +126,98 @@ partial class Launcher
                 yield return f;
         }
     }
+    AppWatch appWatch;
+    readonly Timer appFallback=new Timer{Interval=60000};
+    readonly Stopwatch catalogAge=new Stopwatch();
+    Dictionary<string,string> previousStore;
+    string[] catalogKeys;
+    void StartAppWatch()
+    {
+        appWatch=new AppWatch(delegate{
+            try{
+                if(!IsDisposed && !Disposing && IsHandleCreated)
+                    BeginInvoke(new Action(delegate{if(appWatch!=null)Scan();}));
+            }catch(InvalidOperationException){}
+        });
+        appWatch.Start();
+        appFallback.Tick+=delegate{CheckAppAge();};
+        VisibleChanged+=delegate{if(appWatch!=null)appFallback.Enabled=Visible;};
+        appFallback.Enabled=Visible;
+    }
+    void StopAppWatch()
+    {
+        var old=appWatch;appWatch=null;
+        appFallback.Dispose();
+        if(old!=null)old.Dispose();
+    }
+    void CheckAppAge()
+    {
+        if(appWatch!=null && !scanBusy && catalogAge.ElapsedMilliseconds>=opt.AppFallbackDelay())Scan();
+    }
+    bool scanBusy,scanPending;
     async void Scan()
     {
-        var raw = await Task.Run(
-            () => new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms,
-                          Environment.SpecialFolder.DesktopDirectory,
-                          Environment.SpecialFolder.CommonDesktopDirectory }
-                      .SelectMany(folder => Files(Environment.GetFolderPath(folder),
-                                                  folder == Environment.SpecialFolder.Programs ||
-                                                          folder == Environment.SpecialFolder.CommonPrograms
-                                                      ? 6
-                                                      : 0))
-                      .Where(f => Regex.IsMatch(f, @"\.(lnk|exe|appref-ms)$", RegexOptions.IgnoreCase) &&
-                                  !Regex.IsMatch(Path.GetFileName(f), "uninstall", RegexOptions.IgnoreCase))
-
+        if(scanBusy){scanPending=true;return;}
+        if(IsDisposed || Disposing)return;
+        scanBusy=true;catalogAge.Restart();
+        try{await ScanApps();}
+        catch(Exception ex){Startup.Trace("Application scan: "+ex.GetType().Name);}
+        finally{
+            scanBusy=false;
+            if(scanPending && !IsDisposed && !Disposing){scanPending=false;Scan();}
+        }
+    }
+    async Task ScanApps()
+    {
+        var index=await Task.Run(delegate {
+            var raw=AppWatch.Roots
+                      .SelectMany(folder=>Files(Environment.GetFolderPath(folder),AppWatch.Recursive(folder)?6:0))
+                      .Where(AppWatch.Launchable)
                       .OrderBy(f => Path.GetFileName(f))
-                      .ToList());
-        if (IsDisposed || Disposing)
-            return;
-        root.RemoveAll(x => x.Kind == "Application");
-        var apps = Catalog.Unique(raw).Select(f => FileItem(f, "Application")).ToList();
-        foreach (var app in apps)
-            app.Name = Catalog.Label(app.Name);
-        var byName = apps.ToDictionary(e => e.Name, StringComparer.OrdinalIgnoreCase);
-        foreach (var path in raw)
+                      .ToList();
+            var items=Catalog.Unique(raw).Select(f=>FileItem(f,"Application")).ToList();
+            foreach(var app in items)app.Name=Catalog.Label(app.Name);
+            var lookup=items.ToDictionary(e=>e.Name,StringComparer.OrdinalIgnoreCase);
+            var duplicates=raw.Select(path=>new {path,destination=lookup[Catalog.Label(Path.GetFileNameWithoutExtension(path))].Path})
+                .Where(pair=>pair.destination!=pair.path).ToList();
+            return new {items,duplicates};
+        });
+        if(IsDisposed || Disposing)return;
+        // Publish desktop entries promptly on first launch. Later updates keep the
+        // current catalog visible until both sources are ready.
+        bool initial=catalogKeys==null;
+        if(initial){PublishApps(index.items.ToList(),null);Startup.Trace("Desktop apps ready");}
+        var store=await Task.Run(()=>StoreApps(true));
+        if(IsDisposed || Disposing)return;
+        if(store==null)store=previousStore??new Dictionary<string,string>();
+        else previousStore=store;
+        var keys=index.items.Select(e=>e.Path).Concat(store.OrderBy(pair=>pair.Key,StringComparer.Ordinal).Select(pair=>pair.Key+"\0"+pair.Value)).ToArray();
+        bool unchanged=!initial && catalogKeys.SequenceEqual(keys);
+        spotifyPackage=FindSpotify(store);
+        var apps=index.items;
+        if(index.duplicates.Count>0)EnsureUsage();
+        foreach(var pair in index.duplicates)
         {
-            string destination = byName[Catalog.Label(Path.GetFileNameWithoutExtension(path))].Path;
-            if (destination == path)
-                continue;
+            string path=pair.path,destination=pair.destination;
             foreach (var map in new[] { opt.Shortcuts, opt.Aliases })
                 if (map.ContainsKey(path) && !map.ContainsKey(destination))
                 {
                     map[destination] = map[path];
                     map.Remove(path);
                 }
+            if(opt.Pins.Remove(path) && !opt.Pins.Contains(destination))opt.Pins.Add(destination);
             if (usage.ContainsKey(path) && !usage.ContainsKey(destination))
                 usage[destination] = usage[path];
         }
+        if(unchanged)return;
+        art.TrimIcons(0);
+        PublishApps(apps,store);
+        catalogKeys=keys;
+        if(initial)Startup.Trace("Store apps ready");
+    }
+    void PublishApps(List<Entry> apps,Dictionary<string,string> store)
+    {
+        root.RemoveAll(x=>x.Kind=="Application");
         // Keep frequently used desktop apps visible even before a usage profile exists.
         int slot = 1;
         foreach (var pattern in new[] { "Firefox", "Zen", "Spotify", "Visual Studio Code", "Discord",
@@ -178,41 +233,30 @@ partial class Launcher
             }
         }
         root.AddRange(apps);
-        BindKeys();
-        if (Visible)
-            RefreshRunning();
-        if (source == root)
-        {
-            var old = Current;
-            Filter();
-            if (old != null && shown.Contains(old))
-                SelectRow(shown.IndexOf(old));
+        if(store!=null){
+            var names = new HashSet<string>(root.Select(e => e.Name), StringComparer.OrdinalIgnoreCase);
+            foreach (var item in store)
+                if (names.Add(Catalog.Label(item.Key)))
+                {
+                    string target = "shell:AppsFolder" + (char)92 + item.Value;
+                    root.Add(new Entry(Catalog.Label(item.Key), () => Start("explorer.exe", target), "\uECAA",
+                                       "Application") { Data = target });
+                }
         }
-        var store = await Task.Run(() => StoreApps());
-        if (IsDisposed || Disposing)
-            return;
-        spotifyPackage = FindSpotify(store);
-        var names = new HashSet<string>(root.Select(e => e.Name), StringComparer.OrdinalIgnoreCase);
-        foreach (var item in store)
-            if (names.Add(Catalog.Label(item.Key)))
-            {
-                string target = "shell:AppsFolder" + (char)92 + item.Value;
-                root.Add(new Entry(Catalog.Label(item.Key), () => Start("explorer.exe", target), "\uECAA",
-                                   "Application") { Data = target });
-            }
-        BindKeys();
+        if(opt.Shortcuts.Count>0 || page==GuidePage)BindKeys();
         if (Visible)
             RefreshRunning();
-        if (source == root)
-        {
-            var old = Current;
+        if(Visible && source==root && previewItem==null && binding==null){
+            var old=Current;
             Filter();
-            if (old != null && shown.Contains(old))
-                SelectRow(shown.IndexOf(old));
+            if(old!=null && old.Kind=="Application"){
+                int row=shown.FindIndex(e=>e.Kind=="Application" && e.Id==old.Id);
+                if(row>=0)SelectRow(row);
+            }else if(old!=null && shown.Contains(old))SelectRow(shown.IndexOf(old));
         }
     }
     // AppsFolder includes packaged apps even when the Start Menu has no .lnk.
-    static Dictionary<string, string> StoreApps()
+    static Dictionary<string, string> StoreApps(bool reportFailure=false)
     {
         var result = new Dictionary<string, string>();
         try
@@ -229,6 +273,7 @@ partial class Launcher
         }
         catch (Exception ex)
         {
+            if(reportFailure)return null;
             Debug.WriteLine(ex.Message);
         }
         return result;
@@ -280,6 +325,14 @@ partial class Launcher
         Add("raybear:quicklinks","↗",LinkMenu,"manage shortcuts websites");
         Add("raybear:updates","↻",Updates,"check automatic updates");
         Add("keybinds", "\uE765", ShowKeybinds, "keyboard shortcuts commands help");
+        Add("bar:toggle","▤",()=>SetBar(!opt.DesktopBar),"show hide desktop bar");
+        Add("bar:settings","▤",BarMenu,"appearance widgets");
+        Add("bar:workspace","▦",Workspaces,"app groups");
+        Add("bar:control","☷",ControlsMenu,"control center");
+        Add("bar:mic","●",delegate{Hide();AudioAction(true,null);},"mute microphone");
+        Add("bar:notifications","◷",BarHistory,"recent notifications");
+        Add("bar:wallpaper","▧",()=>Start("ms-settings:personalization-background"),"background");
+        Add("bar:pomodoro","◷",delegate{if(opt.Pomodoro)CommandDraft(opt.Prefix+"pomo");else Features();},"focus");
         Add("raybear:settings", "\uE713", Settings, "preferences");
         Add("windows:switch", "\uE7F4", Switcher, "window switching alt tab");
         Add("windows:procs", "\uE9D9", Processes, "processes task manager");
@@ -375,6 +428,7 @@ partial class Launcher
             if((!opt.Minimal || VaultOn) && VaultQuery(cmd))return;
             if((!opt.Minimal || MusicOn) && MusicQuery(cmd))return;
             if((!opt.Minimal || opt.AIEnabled) && AIQuery(cmd))return;
+            if(BarQuery(cmd))return;
             if(opt.Pomodoro && PomoQuery(cmd))return;
             if(opt.On("Tools") && CaffeineQuery(cmd))return;
             if(opt.On("Reminders") && ReminderQuery(cmd))return;
@@ -435,6 +489,7 @@ partial class Launcher
             if (url != null)
                 shown.Add(new Entry("Search Google for " + q, () => Start(url), "↗", "Web"));
         }
+        if(q.Length>0)FindLocal(q);
     }
     void Processes()
     {
@@ -465,13 +520,13 @@ partial class Launcher
     }
     void Settings()
     {
-        string start =
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "raybear.lnk");
         Push(
             new List<Entry> {
                 new Entry("Command prefix  ·  "+opt.Prefix,PrefixMenu,"⌨","Settings","change prefix"),
+                new Entry("Desktop bar · "+(opt.DesktopBar?"on":"off"),BarMenu,"▤","Settings","widgets yasb taskbar"),
                 new Entry("Quicklinks",LinkMenu,"↗","Settings","websites links"),
                 new Entry("Updates",Updates,"↻","Settings","automatic updates"),
+                new Entry("Smart search",SmartMenu,"⌕","Settings","bookmarks pins previews files recent ranking"),
                 new Entry("Features",Features,"⚙","Settings","customise search commands sounds calculator web tools"),
                 new Entry("AI · " + opt.EngineName() + " · " + (opt.AIEnabled ? "on" : "off"), ConfigureAI,
                           "\uE8BD"),
@@ -484,27 +539,7 @@ partial class Launcher
                 new Entry("Icon pack · " + opt.IconPack, Packs, "\uE790"),
                 new Entry("Running indicators · " + (opt.Indicators ? "on" : "off"), Indicators, "\uE9D9"),
                 new Entry("Edit settings.json", Edit, "⚙"),
-                new Entry("Launch at sign-in · " + (File.Exists(start) ? "on" : "off"),
-                          () =>
-                          {
-                              bool wasEnabled=File.Exists(start);
-                              if (wasEnabled)
-                                  File.Delete(start);
-                              else
-                              {
-                                  dynamic shell =
-                                      Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-                                  dynamic link = shell.CreateShortcut(start);
-                                  link.TargetPath = Application.ExecutablePath;
-                                  link.Arguments = "--hidden";
-                                  link.Save();
-                              }
-                              bool enabledNow=File.Exists(start);
-                              if(opt.Sounds && enabledNow!=wasEnabled)NotificationSound.Toggle(enabledNow);
-                              GoBack();
-                              Settings();
-                          },
-                          "↗"),
+                new Entry("Launch at sign-in",SignInMenu,"↗","Settings","fast startup logon boot"),
                 new Entry("Clipboard history · " + (opt.History ? "on" : "off"), ToggleHistory, "⧉"),
                 new Entry("Image capture · " + (opt.Images ? "on" : "off"),
                           () =>

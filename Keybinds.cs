@@ -47,7 +47,7 @@ Obsidian|!notes|Browse vault notes
 Obsidian|!notes|Search note titles|!notes Physics
 Obsidian|!daily|Open today’s daily journal
 Spotify|!spotify|Search in the app|!spotify Radiohead
-Spotify|!play|Search Spotify tracks|!play Reckoner
+Spotify|!play|Search tracks or play in background|!play Reckoner
 Spotify|!song|Alternate track search|!song Reckoner
 Spotify|!album|Search albums|!album In Rainbows
 Spotify|!playlist|Search playlists|!playlist Study
@@ -62,6 +62,19 @@ Clipboard|clipboard:history|Browse text and images
 Clipboard|clipboard:toggle|Turn recording on or off
 Clipboard|clipboard:images|Toggle image capture
 Clipboard|clipboard:clear|Clear clipboard history
+Desktop bar|!bar|Desktop bar settings
+Desktop bar|!bar|Show the bar|!bar show
+Desktop bar|!bar|Hide the bar|!bar hide
+Desktop bar|!bar|Edit bar CSS|!bar edit
+Desktop bar|!bar|Reload the bar|!bar reload
+Desktop bar|!control|Control center
+Desktop bar|!mic|Toggle microphone
+Desktop bar|!volume|Set volume|!volume 50
+Desktop bar|!brightness|Supported displays|!brightness 70
+Desktop bar|!notifications|Recent bar events
+Desktop bar|!music|Media controls
+Desktop bar|!workspace|Manage app groups and switch windows
+Desktop bar|!workspace|Create a workspace|!workspace add study
 Pomodoro|!pomo|Start focus or manage timer
 Pomodoro|!focus|Start a custom session|!focus 50m 10m
 Pomodoro|!pomo|Focus, short break, long break|!pomo 25m 5m 15m
@@ -124,7 +137,9 @@ System|sys:sleep|Request sleep
 System|sys:shutdown|Shut down Windows
 System|sys:restart|Restart Windows";
 
-    const string Keys=@"Launcher|Up / Down|Move through results
+    const string Keys=@"Launcher|Ctrl+P|Pin or unpin an app or command
+Launcher|Ctrl+I|Toggle inline preview
+Launcher|Up / Down|Move through results
 Launcher|Page Up / Page Down|Jump a page
 Launcher|Enter|Run the selected result
 Launcher|Esc|Go back or hide Raybear
@@ -163,7 +178,7 @@ Guide|Ctrl+B|Bind a catalog entry from the guide
 Settings|Command prefix|Replace ! with your own prefix
 Settings|Features|Choose search and command groups
 Settings|About Raybear|Open the project page
-Settings|Launch at sign-in|Toggle automatic startup
+Settings|Launch at sign-in|Fast, Standard or Off
 Settings|Edit settings.json|Edit shortcuts, aliases and links
 Settings|Open data folder|View local settings and data
 Settings|Reset usage ranking|Clear search ranking history

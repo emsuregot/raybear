@@ -58,21 +58,39 @@ partial class Launcher
         UpdatePulse();
     }
     void UpdatePulse(){pulse.Enabled=(pomo.Active && !pomo.Paused) || (awake && caffeineUntil>0) || (Visible && (page=="CPU usage" || (opt.Indicators && source==root && art.VisibleRows>0))) || (opt.On("Reminders") && reminders.Count>0);}
-    void RefreshRunning()
+    bool runningBusy,runningPending;
+    async void RefreshRunning()
     {
-        if(!opt.Indicators)return;
-        var open=WindowsList();
-        bool changed = false;
-        foreach (var e in root.Where(e => e.Kind == "Application")) {
-            bool running = open.Any(w => Catalog.SameApp(e.Name, w.App, w.Title));
-            if (e.Running != running) { e.Running = running; changed = true; }
+        if(!Visible || !opt.Indicators || source!=root || art.VisibleRows==0)return;
+        if(runningBusy){runningPending=true;return;}
+        var apps=root.Where(e=>e.Kind=="Application").ToArray();
+        if(apps.Length==0)return;
+        runningBusy=true;
+        try{
+            var states=await System.Threading.Tasks.Task.Run(delegate{
+                var open=WindowsList().Select(w=>new {Process=w.App.ToLowerInvariant(),w.Title}).ToArray();
+                return apps.Select(e=>{
+                    string label=Catalog.Label(e.Name).ToLowerInvariant();
+                    return open.Any(w=>Catalog.MatchesRunning(label,w.Process,w.Title));
+                }).ToArray();
+            });
+            if(IsDisposed || Disposing || !opt.Indicators)return;
+            bool changed=false;
+            for(int i=0;i<apps.Length;i++){
+                if(apps[i].Running==states[i])continue;
+                apps[i].Running=states[i];changed=true;
+            }
+            if(changed && Visible && source==root)Invalidate();
+        }catch(Exception ex){Debug.WriteLine(ex.Message);}
+        finally{
+            runningBusy=false;
+            if(runningPending && !IsDisposed && !Disposing){runningPending=false;RefreshRunning();}
         }
-        if (changed) Invalidate();
     }
     void ResizePanel()
     {
         art.VisibleRows =
-            Metrics.Rows(opt.Compact, source == root && input.TextLength == 0 && !expanded, shown.Count);
+            previewItem!=null?11:Metrics.Rows(opt.Compact, source == root && input.TextLength == 0 && !expanded, shown.Count);
         int height = Px(art.PanelHeight);
         if (ClientSize.Height == height)
             return;
@@ -243,7 +261,7 @@ partial class Launcher
                                         return;
                                     }
                                     Hide();
-                                    // Keep scheduling silent. Only the due reminder should play audio.
+                                    ConfirmReminder(reminder,q);
                                 },
                                 "\uEA8F", "Reminder"));
         return true;
@@ -275,9 +293,29 @@ partial class Launcher
             entries.Add(new Entry("No pending reminders", GoBack, "←", "Back"));
         Push(entries, "pending reminders");
     }
-    ReminderPopup activeReminder;
+    ReminderPopup activeReminder,confirmation;
+    async void ConfirmReminder(BearReminder reminder,string query)
+    {
+        if(confirmation!=null)confirmation.Close();
+        if(activeReminder!=null){
+            activeReminder.AddMessage("Reminder set · "+reminder.LocalTime()+" · "+reminder.Confirmation(query));return;
+        }
+        var popup=new ReminderPopup(reminder.Confirmation(query),Icon,Theme.Current.EffectiveFont(opt.Font),
+            confirmationTitle:"Reminder set · "+new DateTime(reminder.Due,DateTimeKind.Utc).ToLocalTime().ToString("HH:mm:ss"));
+        confirmation=popup;
+        popup.FormClosed+=delegate{if(confirmation==popup){confirmation=null;RefreshPomo();}};
+        CloseCaffeineBar();
+        if(playingBar!=null)playingBar.Close();
+        if(pomoBar!=null)pomoBar.Hide();
+        popup.Show();
+        await System.Threading.Tasks.Task.Delay(3800);
+        if(confirmation==popup && !popup.IsDisposed)popup.Dismiss();
+    }
     void Alert(List<BearReminder> due)
     {
+        if(confirmation!=null)confirmation.Close();
+        if(pomoBar!=null)pomoBar.Hide();
+        BarEvent("Reminder · "+due.Count+" due");
         string message = string.Join(Environment.NewLine, due.Select(r => r.Message));
         CloseCaffeineBar();
         if (playingBar!=null) playingBar.Close();
@@ -369,12 +407,14 @@ class ReminderPopup : Form
     Rectangle viewport, track, thumb;
     int count = 1, scroll, limit, dragY, dragStart;
     bool dragging, leaving, simplePomo;
+    double exitFrom=1;
+    Rectangle lastShape;
     internal bool IsLeaving { get { return leaving; } }
     int P(int n) { return (int)Math.Round(n * scale); }
     protected override bool ShowWithoutActivation { get { return true; } }
 
     readonly Action pomoAction;
-    string pomoTitle;
+    string pomoTitle,confirmationTitle;
     float pomoFraction;
     public void SetPomodoro(string heading,string text,float fraction)
     {
@@ -387,13 +427,14 @@ class ReminderPopup : Form
     readonly string caffeine;
     readonly string artist;
     readonly Bitmap cover;
-    public ReminderPopup(string text, Icon icon, string family, string performer=null, Bitmap artwork=null, string caffeineLabel=null, Action pomoClick=null)
+    public ReminderPopup(string text, Icon icon, string family, string performer=null, Bitmap artwork=null, string caffeineLabel=null, Action pomoClick=null,string confirmationTitle=null)
     {
         Icon = icon;
         artist=performer;
         cover=artwork;
         caffeine=caffeineLabel;
         pomoAction=pomoClick;
+        this.confirmationTitle=confirmationTitle;
         Text = pomoClick!=null ? "raybear · Pomodoro" : caffeine!=null ? "raybear · "+caffeine : artist==null ? "raybear · Reminder" : "raybear · Now Playing";
         message = text;
         AccessibleName = Text;
@@ -404,8 +445,7 @@ class ReminderPopup : Form
         TopMost = DoubleBuffered = KeyPreview = true;
         BackColor = Color.Black;
         work = Screen.FromPoint(Cursor.Position).WorkingArea;
-        using (var g = CreateGraphics())
-            scale = Math.Min(g.DpiX / 96f, Math.Min(work.Width / 410f, work.Height / 250f));
+        scale = Math.Min(Native.DisplayScale(work), Math.Min(work.Width / 410f, work.Height / 250f));
         body = ThemeFonts.Face(family, P(16));
         caption = ThemeFonts.Face(family, P(14));
         dismiss = new Button { AccessibleName = "Dismiss reminders", TabStop = false,
@@ -478,7 +518,10 @@ class ReminderPopup : Form
     }
     void Shape(int inset)
     {
-        using (var path = PanelArt.Round(inset,0,Width-2*inset,Height,P(72)))
+        var box=new Rectangle(inset,0,Width-2*inset,Height);
+        if(box==lastShape)return;
+        lastShape=box;
+        using (var path = PanelArt.Round(inset,0,box.Width,Height,Math.Min(P(72),Math.Min(box.Width,Height))))
             Region = new Region(path);
     }
     protected override void OnShown(EventArgs e)
@@ -489,7 +532,7 @@ class ReminderPopup : Form
     void Animate()
     {
         double t = Math.Min(1, clock.Elapsed.TotalMilliseconds / (leaving ? 140 : 260));
-        double progress = leaving ? 1-t*t : 1-Math.Pow(1-t,3);
+        double progress = BarLayout.Reveal(t,leaving)*(leaving?exitFrom:1);
         if (t >= 1) {
             motion.Stop();
             if (leaving) { Close(); return; }
@@ -502,6 +545,7 @@ class ReminderPopup : Form
     {
         if (leaving) return;
         if (!SystemInformation.IsMenuAnimationEnabled) { Close(); return; }
+        exitFrom=Opacity;
         leaving = true;
         clock.Restart();
         motion.Start();
@@ -561,7 +605,7 @@ class ReminderPopup : Form
         }
         var title = new Rectangle(viewport.X, P(14), viewport.Width, viewport.Y - P(16));
         Color label = accent.GetBrightness() < 0.45f ? Color.Gainsboro : accent;
-        TextRenderer.DrawText(g, pomoTitle ?? caffeine ?? (count == 1 ? "Reminder" : "Reminders · " + count), caption,
+        TextRenderer.DrawText(g, pomoTitle ?? confirmationTitle ?? caffeine ?? (count == 1 ? "Reminder" : "Reminders · " + count), caption,
             title, label, BaseText | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter |
             TextFormatFlags.EndEllipsis);
         var state = g.Save();
@@ -597,6 +641,7 @@ class ReminderPopup : Form
             g.SetClip(path,System.Drawing.Drawing2D.CombineMode.Intersect);
             if(cover!=null) {
                 g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode=System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
                 g.DrawImage(cover,tile);
             } else {
                 using(var tint=new SolidBrush(Color.FromArgb(48,accent))) g.FillRectangle(tint,tile);

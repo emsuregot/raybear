@@ -41,6 +41,7 @@ partial class Launcher
             Notice("Windows could not change the sleep request");
             return;
         }
+        if(awake!=enable)BarEvent(enable?"Caffeine · On":"Caffeine · Off");
         awake=enable;
         caffeineUntil=enable && seconds>0 ? DateTime.UtcNow.AddSeconds(seconds).Ticks : 0;
         UpdatePulse();
@@ -54,7 +55,7 @@ partial class Launcher
     async void ShowCaffeineBar()
     {
         CloseCaffeineBar();
-        if(activeReminder!=null)return;
+        if(confirmation!=null || activeReminder!=null)return;
         if(playingBar!=null)playingBar.Close();
         var popup=new ReminderPopup(CaffeineStatus(),Icon,Theme.Current.EffectiveFont(opt.Font),
             caffeineLabel:awake?"Caffeine · On":"Caffeine · Off");

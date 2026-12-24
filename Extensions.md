@@ -37,6 +37,14 @@ Only the vault path and preference are saved by Raybear. The extension writes no
 
 ## Spotify
 
+### Background playback
+
+Open **Settings → Extensions → Spotify**, enable **Background playback** and select **Connect for playback**. Sign in once to allow playback control. Existing search-only connections need this new permission. Spotify Premium and an active Spotify Connect device are required. Select this computer in Spotify and start a song once before minimizing it. If your phone or speaker is active, playback goes there instead.
+
+With a dot prefix, enter **.play Reckoner** and press Enter to play the top result. Use **Choose a track** to pick a specific match. The **.song** alias works the same way. Raybear sends the request directly to Spotify and does not launch an app or browser on playback failure. **Open Spotify search** is an explicit foreground action. Album and playlist commands keep their existing behavior.
+
+The switch starts off. Turning it off restores foreground search. It does not revoke authorization. For a search-only connection, reconnect with the switch off. To revoke the grant, use [Spotify account apps](https://www.spotify.com/account/apps/).
+
 Use `!spotify Radiohead` or `play Radiohead` to search in Spotify. The installed client takes priority with a web fallback. Opening a result does not guarantee playback. The existing media controls use Windows media keys.
 
 For categories, try `!play Reckoner` (also `!song Reckoner`), `!album In Rainbows` or `!playlist study`. Without a connection these offer general Spotify search. To get up to ten filtered matches inside Raybear, connect the optional Spotify Web API integration.

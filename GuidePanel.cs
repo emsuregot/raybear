@@ -28,7 +28,7 @@ partial class Launcher
             bool hidden=id!=null && opt.Hidden.Contains(id);
             string group=item.Group=="Web"?"Web searches":item.Group=="Appearance"?"Appearance commands":
                 item.Group=="Tools" && item.Target==null && item.Id!="!caffeine"?"Calculator":item.Group;
-            bool off=!item.IsShortcut && (!opt.On(group) || (group=="Pomodoro" && !opt.Pomodoro) || (group=="Calendar" && !CalendarOn) ||
+            bool off=!item.IsShortcut && ((group=="Desktop bar" && !opt.DesktopBar && id!="!bar") || !opt.On(group) || (group=="Pomodoro" && !opt.Pomodoro) || (group=="Calendar" && !CalendarOn) ||
                 (group=="Obsidian" && !VaultOn) || (group=="Spotify" && !MusicOn) ||
                 (group=="Clipboard" && opt.Minimal && !opt.History) || (group=="AI" && opt.Minimal && !opt.AIEnabled));
             return new Entry((hidden?"Hidden · ":off?"Off · ":"")+item.Label,delegate {
@@ -36,6 +36,7 @@ partial class Launcher
                 if(hidden){Notice("Ctrl+D restores this command");return;}
                 if(off){
                     if(group=="Calendar"||group=="Obsidian"||group=="Spotify")Extensions();
+                    else if(group=="Desktop bar")BarMenu();
                     else if(group=="AI")ConfigureAI();
                     else if(group=="Clipboard")Settings();
                     else Features();

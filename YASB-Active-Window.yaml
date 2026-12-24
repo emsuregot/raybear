@@ -1,0 +1,29 @@
+# Optional. Replace only the active_window block under widgets in config.yaml.
+# Keep the existing media and raybear_link blocks unchanged.
+  active_window:
+    type: "yasb.active_window.ActiveWindowWidget"
+    options:
+      label: "{win[process][name]}"
+      label_alt: "{win[process][name]}"
+      label_no_window: "Desktop"
+      label_icon: false
+      monitor_exclusive: true
+      max_length: 18
+      max_length_ellipsis: "..."
+      rewrite:
+        - pattern: '(?i)^firefox(?:\.exe)?$'
+          replacement: 'Firefox'
+        - pattern: '(?i)^code(?:\.exe)?$'
+          replacement: 'VS Code'
+        - pattern: '(?i)^explorer(?:\.exe)?$'
+          replacement: 'Explorer'
+        - pattern: '(?i)^zen(?:\.exe)?$'
+          replacement: 'Zen'
+        - pattern: '(?i)^spotify(?:\.exe)?$'
+          replacement: 'Spotify'
+        - pattern: '(?i)^msedge(?:\.exe)?$'
+          replacement: 'Edge'
+        - pattern: '(?i)^windowsterminal(?:\.exe)?$'
+          replacement: 'Terminal'
+        - pattern: '(?i)\.exe$'
+          replacement: ''

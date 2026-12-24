@@ -13,6 +13,15 @@ public class PanelArt : IDisposable
     public Color Muted { get { return Theme.Current.Muted; } }
     public Color Accent { get { return Theme.Current.Accent; } }
     public Color Line { get { return Theme.Current.Border; } }
+    internal static float FitScale(float desired,Rectangle area)
+    {
+        return Math.Max(.1f,Math.Min(desired,Math.Min(area.Width/(float)W,area.Height/(float)H)));
+    }
+    internal static Point Position(Rectangle area,Size size,float factor)
+    {
+        return new Point(area.Left+Math.Max(0,(area.Width-size.Width)/2),
+            area.Top+Math.Max(0,Math.Min((int)Math.Round(137*factor),area.Height-size.Height)));
+    }
     public int VisibleRows = 11;
     public string Pack = "Native";
     public int PanelHeight
@@ -23,8 +32,33 @@ public class PanelArt : IDisposable
     }
     public Font Normal, Small, Title, Icons, Emoji;
     readonly Dictionary<string, Bitmap> cache = new Dictionary<string, Bitmap>();
+    readonly LinkedList<string> recency=new LinkedList<string>();
+    readonly Dictionary<string,LinkedListNode<string>> iconNodes=new Dictionary<string,LinkedListNode<string>>();
+    internal int CachedIcons { get {return cache.Count;} }
+    internal void TrimIcons(int keep)
+    {
+        while(cache.Count>Math.Max(keep,0)){
+            var key=recency.Last.Value;
+            var bmp=cache[key];
+            recency.RemoveLast();iconNodes.Remove(key);cache.Remove(key);
+            if(bmp!=null)bmp.Dispose();
+        }
+    }
+    internal Bitmap CachedIcon(string path)
+    {
+        LinkedListNode<string> node;
+        if(iconNodes.TryGetValue(path,out node)){
+            if(node!=recency.First){recency.Remove(node);recency.AddFirst(node);}
+            return cache[path];
+        }
+        TrimIcons(63);
+        var image=IconLoader(path);
+        iconNodes[path]=recency.AddFirst(path);
+        cache[path]=image;
+        return image;
+    }
     readonly float scale;
-    internal Func<string, Bitmap> IconLoader = LoadIcon;
+    internal Func<string, Bitmap> IconLoader;
     static readonly bool windows = Environment.OSVersion.Platform == PlatformID.Win32NT;
     int Px(int n)
     {
@@ -48,6 +82,7 @@ public class PanelArt : IDisposable
     public PanelArt(string font, float scale = 1f)
     {
         this.scale = scale;
+        IconLoader=path=>LoadIcon(path,Px(20));
         Normal = ThemeFonts.Face(font, Math.Max(1,Px(16)));
         Small = ThemeFonts.Face(font, Math.Max(1,Px(13)));
         Title = ThemeFonts.Face(font, Math.Max(1,Px(18)));
@@ -103,7 +138,7 @@ public class PanelArt : IDisposable
                                  : g.MeasureString(k, Small).Width;
             int width = Math.Max(18, (int)Math.Ceiling(measured / scale) + 7);
             x -= width;
-            using (var p = Outline(x, y, width, 18, 7)) using (var pen = new Pen(Muted)) g.DrawPath(pen, p);
+            using (var p = Outline(x, y, width, 18, 7)) using (var pen = new Pen(Muted,Math.Max(1f,scale))) g.DrawPath(pen, p);
             Text(g, k, Small, Ink, x, y, width, 18, true);
             x -= 5;
         }
@@ -118,7 +153,7 @@ public class PanelArt : IDisposable
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         int bottom = PanelHeight - 48;
         g.Clear(Theme.Current.Background);
-        using (var pen = new Pen(Line)) using (var frame = Outline(1, 1, W - 2, PanelHeight - 2, 23))
+        using (var pen = new Pen(Line,Math.Max(1f,scale))) using (var frame = Outline(1, 1, W - 2, PanelHeight - 2, 23))
         {
             g.DrawPath(pen, frame);
             if (VisibleRows == 0)
@@ -133,17 +168,7 @@ public class PanelArt : IDisposable
                 using (var path = Outline(8, y, 734, 34, 16)) using (
                     var b = new SolidBrush(Theme.Current.Selection)) g.FillPath(b, path);
             Bitmap icon = null;
-            if (Pack == "Native" && e.Path != null && !cache.TryGetValue(e.Path, out icon))
-            {
-                if (cache.Count >= 128)
-                {
-                    var first = cache.Keys.First();
-                    if (cache[first] != null)
-                        cache[first].Dispose();
-                    cache.Remove(first);
-                }
-                cache[e.Path] = icon = IconLoader(e.Path);
-            }
+            if(Pack=="Native" && !e.Indexed && e.Path!=null)icon=CachedIcon(e.Path);
             if (e.Clip != null && e.Clip.Thumb != null)
             {
                 var img = e.Clip.Thumb;
@@ -228,7 +253,7 @@ public class PanelArt : IDisposable
                 }
                 end = 540;
             }
-            Text(g, e.Name, Normal, e.Kind == "Active" ? Accent : Ink, 42, y, end - 44, 34);
+            Text(g, e.Pinned?"★ "+e.Name:e.Name, Normal, e.Kind == "Active" ? Accent : Ink, 42, y, end - 44, 34);
             Text(g, e.Kind, Small, e.Kind == "Application" || e.Kind == "Active" ? Accent : Muted, 645, y, 95, 34);
         }
         if (items.Count == 0)
@@ -262,7 +287,31 @@ public class PanelArt : IDisposable
     static extern IntPtr ImageList_GetIcon(IntPtr list, int index, uint style);
     [DllImport("user32.dll")]
     static extern bool DestroyIcon(IntPtr handle);
-    internal static Bitmap LoadIcon(string path)
+    [DllImport("shell32.dll",ExactSpelling=true)]
+    static extern int SHGetImageList(int size,ref Guid iid,out IntPtr list);
+    [DllImport("comctl32.dll")]
+    static extern bool ImageList_GetIconSize(IntPtr list,out int width,out int height);
+    static IntPtr ShellIcon(IntPtr list,int index,int pixels)
+    {
+        int w,h;
+        if(pixels>32 && ImageList_GetIconSize(list,out w,out h) && pixels>w){
+            // SHIL_EXTRALARGE avoids scaling a 32px primary-screen icon on a 4K secondary.
+            IntPtr extra=IntPtr.Zero;
+            try{
+                Guid iid=new Guid("46EB5926-582E-4017-9FDF-E8998DAA0950");
+                if(SHGetImageList(2,ref iid,out extra)==0 && extra!=IntPtr.Zero){
+                    int ew,eh;
+                    if(ImageList_GetIconSize(extra,out ew,out eh) && ew>w){
+                        var large=ImageList_GetIcon(extra,index,1);
+                        if(large!=IntPtr.Zero)return large;
+                    }
+                }
+            }catch(EntryPointNotFoundException){}
+            finally{if(extra!=IntPtr.Zero)Marshal.Release(extra);}
+        }
+        return ImageList_GetIcon(list,index,1);
+    }
+    internal static Bitmap LoadIcon(string path,int pixels=32)
     {
         // Read the base image from the shell list without shortcut overlays.
         try
@@ -272,7 +321,7 @@ public class PanelArt : IDisposable
                 SHGetFileInfo(path, 0, out info, (uint)Marshal.SizeOf(typeof(FileInfoIcon)), 0x4000);
             if (list != IntPtr.Zero)
             {
-                IntPtr h = ImageList_GetIcon(list, info.index, 1);
+                IntPtr h = ShellIcon(list,info.index,pixels);
                 if (h != IntPtr.Zero)
                 {
                     try
@@ -300,9 +349,7 @@ public class PanelArt : IDisposable
     }
     public void Dispose()
     {
-        foreach (var i in cache.Values)
-            if (i != null)
-                i.Dispose();
+        TrimIcons(0);
         foreach (var f in new[] { Normal, Small, Title, Icons, Emoji })
             f.Dispose();
     }

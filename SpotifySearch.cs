@@ -10,6 +10,7 @@ using System.Web.Script.Serialization;
 
 internal sealed class SpotifyAccess
 {
+    public bool canPlay {get;set;}
     public string client { get; set; }
     public string refresh { get; set; }
     public class Match
@@ -53,12 +54,41 @@ internal sealed class SpotifyAccess
     }
     public void Connect(string path,CancellationToken ct)
     {
-        GoogleCalendar.Authorize(client,true,ct,grant=>Exchange(grant,path));
+        GoogleCalendar.Authorize(client,true,ct,grant=>Exchange(grant,path),canPlay);
+    }
+    internal static string TrackBody(string id)
+    {
+        if(!Regex.IsMatch(id??"",@"\A[a-zA-Z0-9]{22}\z"))throw new InvalidDataException();
+        return new JavaScriptSerializer().Serialize(new {uris=new[]{"spotify:track:"+id}});
+    }
+    internal static bool PlayTrack(string id,string term,CancellationToken ct,Func<string,List<Match>> search,Action<string> send)
+    {
+        ct.ThrowIfCancellationRequested();
+        if(id==null){
+            var first=search(term).FirstOrDefault();
+            if(first==null)return false;
+            id=first.id;
+        }
+        ct.ThrowIfCancellationRequested();
+        send(TrackBody(id));
+        return true;
+    }
+    public bool Play(string path,string term,string id,CancellationToken ct)
+    {
+        if(!canPlay)throw new UnauthorizedAccessException();
+        ct.ThrowIfCancellationRequested();
+        string access=Exchange("grant_type=refresh_token&refresh_token="+Uri.EscapeDataString(refresh),path);
+        return PlayTrack(id,term,ct,q=>Lookup(access,"track",q),
+            body=>GoogleCalendar.Api("https://api.spotify.com/v1/me/player/play",access,"PUT",body));
     }
     public List<Match> Search(string path,string kind,string term,CancellationToken ct)
     {
         string access=Exchange("grant_type=refresh_token&refresh_token="+Uri.EscapeDataString(refresh),path);
         ct.ThrowIfCancellationRequested();
+        return Lookup(access,kind,term);
+    }
+    static List<Match> Lookup(string access,string kind,string term)
+    {
         string url="https://api.spotify.com/v1/search?limit=10&type="+kind+"&q="+Uri.EscapeDataString(term);
         return Decode(GoogleCalendar.Api(url,access),kind);
     }

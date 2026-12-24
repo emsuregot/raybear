@@ -22,6 +22,7 @@ public partial class Options
         return !String.IsNullOrWhiteSpace(s) && s.Length<=16 && !s.Any(c=>Char.IsWhiteSpace(c)||Char.IsControl(c));
     }
     public void Normalize(){
+        NormalizeBar();NormalizeSearch();
         if(Quicklinks==null)Quicklinks=new List<Quicklink>();
         Quicklinks=Quicklinks.Where(l=>l!=null&&l.Error()==null).GroupBy(l=>l.Id).Select(g=>g.First()).ToList();
         if(!Valid(Prefix))Prefix="!";if(Hidden==null)Hidden=new List<string>();if(Disabled==null)Disabled=new List<string>();}
@@ -33,7 +34,7 @@ public partial class Options
             string tail=text.Substring(Prefix.Length);
             string verb=tail.Split(new[]{' ','\t'},2)[0];
             // Keep existing quicklinks with these names valid. LinkQuery runs first.
-            if(verbs.Contains(verb) || verb.Equals("play",StringComparison.OrdinalIgnoreCase) ||
+            if(BarVerbs.Contains(verb,StringComparer.OrdinalIgnoreCase) || verbs.Contains(verb) || verb.Equals("play",StringComparison.OrdinalIgnoreCase) ||
                verb.Equals("pomo",StringComparison.OrdinalIgnoreCase) || verb.Equals("focus",StringComparison.OrdinalIgnoreCase) ||
                verb.Equals("caffeine",StringComparison.OrdinalIgnoreCase))return "!"+tail;
         }
@@ -42,6 +43,7 @@ public partial class Options
     }
     public string Group(string name)
     {
+        if(name.StartsWith("bar:"))return "Desktop bar";
         if(name=="!caffeine")return "Tools";
         if(name=="!remind" || name=="reminders:list")return "Reminders";
         if(name.StartsWith("files:"))return "Files";
@@ -66,6 +68,7 @@ public partial class Options
     {
         if(e.Kind!="Command")return true;
         string group=Group(e.Id);
+        if(group=="Desktop bar")return DesktopBar || e.Id=="bar:toggle";
         if(group=="Spotify")return ExtensionsEnabled && SpotifyEnabled;
         if(group=="Clipboard")return !Minimal||History;
         if(group=="AI")return !Minimal||AIEnabled;
@@ -75,7 +78,8 @@ public partial class Options
     {
         if(e.Kind!="Command")return true;
         if(Hidden.Contains(e.CommandId==null?e.Name:e.CommandId.Split(new[]{"  ·  "},StringSplitOptions.None)[0]))return false;
-        if(Minimal && Group(e.Id)=="Raybear")
+        if(Group(e.Id)=="Desktop bar" && !DesktopBar)return false;
+        if(Minimal && Group(e.Id)=="Raybear" && !Pins.Contains(e.Id))
             return query.Length>=3 && (e.Name.StartsWith(query,StringComparison.OrdinalIgnoreCase) ||
                 (e.Name=="raybear:settings" && "settings".StartsWith(query,StringComparison.OrdinalIgnoreCase)) ||
                 (e.Name=="raybear:extensions" && "extensions".StartsWith(query,StringComparison.OrdinalIgnoreCase)));
@@ -190,8 +194,8 @@ internal sealed class ToggleStates
     {
         switches=new[] { o.Sounds, o.Pomodoro, o.NowPlaying, o.Ranking, !o.Minimal,
             o.History, o.Images, o.Compact, o.Indicators, o.Transparent, o.AIEnabled,
-            o.ExtensionsEnabled, o.ObsidianEnabled, o.SpotifyEnabled, o.QuicklinksEnabled,
-            o.AutoUpdates }.Concat(Options.Groups.Select(o.On)).ToArray();
+            o.ExtensionsEnabled, o.ObsidianEnabled, o.SpotifyEnabled, o.SpotifyBackground, o.QuicklinksEnabled,
+            o.HourRanking,o.IndexFiles,o.IndexText,o.InlinePreview,o.RecentDocs,o.BarClicks,o.LowCpu,o.AutoUpdates,o.DesktopBar,o.BarAllScreens,o.BarSync,o.BarEffects,o.BarSeconds,o.BarPills,o.BarMicKeys,o.YasbEnabled,o.BarMediaScroll,o.BarMediaTint,o.BarFullTitle,o.BarYasbMedia,o.BarYasbScroll,o.Spectrum }.Concat(Options.BrowserNames.Select(o.Browsers.Contains)).Concat(Options.Groups.Select(o.On)).Concat(Options.BarWidgets.Select(o.HasWidget)).ToArray();
     }
     internal bool? CueSince(ToggleStates previous)
     {

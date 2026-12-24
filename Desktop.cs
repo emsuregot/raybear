@@ -36,7 +36,9 @@ partial class Launcher
     List<DesktopWindow> WindowsList()
     {
         var result = new List<DesktopWindow>();
-        int self = Process.GetCurrentProcess().Id;
+        var names=new Dictionary<uint,string>();
+        var text=new StringBuilder(1024);
+        int self; using(var current=Process.GetCurrentProcess())self=current.Id;
         EnumWindows(
             (h, data) =>
             {
@@ -51,14 +53,15 @@ partial class Launcher
                     int cloaked;
                     if (DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0)
                         return true;
-                    var text = new StringBuilder(1024);
-                    if (GetWindowText(h, text, text.Capacity) == 0 || text.ToString() == "Program Manager")
-                        return true;
-                    using (var p = Process.GetProcessById((int)pid))
-                    {
-                        result.Add(new DesktopWindow { Handle = h, Title = text.ToString(), Pid = pid,
-                                                       App = p.ProcessName });
+                    text.Clear();
+                    if(GetWindowText(h,text,text.Capacity)==0)return true;
+                    string title=text.ToString(),name;
+                    if(title=="Program Manager")return true;
+                    if(!names.TryGetValue(pid,out name)){
+                        using(var p=Process.GetProcessById((int)pid))name=p.ProcessName;
+                        names[pid]=name;
                     }
+                    result.Add(new DesktopWindow{Handle=h,Title=title,Pid=pid,App=name});
                 }
                 catch (Exception ex)
                 {
@@ -68,6 +71,22 @@ partial class Launcher
             },
             IntPtr.Zero);
         return result;
+    }
+    [DllImport("user32.dll",SetLastError=true)]
+    static extern bool PostMessage(IntPtr window,uint message,IntPtr parameter,IntPtr data);
+    void ToggleTask(DesktopWindow w)
+    {
+        uint pid;
+        GetWindowThreadProcessId(w.Handle,out pid);
+        if(pid!=w.Pid || !IsWindowVisible(w.Handle))return;
+        int command=BarLayout.WindowCommand(IsIconic(w.Handle),Native.GetForegroundWindow()==w.Handle);
+        // Ask the window to perform its own shell minimize or restore transition.
+        if(command!=0 && !PostMessage(w.Handle,0x0112,(IntPtr)command,IntPtr.Zero)){
+            BarEvent("Window command blocked");return;
+        }
+        if(command!=0xF020)Native.SetForegroundWindow(w.Handle);
+        front=Native.GetForegroundWindow();
+        foreach(var strip in strips)strip.Invalidate();
     }
     void FocusWindow(DesktopWindow w)
     {

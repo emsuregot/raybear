@@ -12,6 +12,7 @@ public sealed class Theme
     static readonly string[] Defaults = { "000000", "EDEDEB", "ADB5B0", "87B094", "192B21", "303A34", "536D5C" };
     public static readonly Dictionary<string,string> Presets = new Dictionary<string,string> {
         { DefaultName, Css(Defaults) },
+        { "Midnight.css", ":root { --font-family: Fira Code, Consolas, monospace; --background: #000000; --text: #CDD6F4; --muted: #A6ADC8; --accent: #94E2D5; --selection: #1E1E2E; --border: #313244; --scrollbar: #585B70; }" },
         { "Classic.css", Css("000000", "D3C6AA", "859289", "00A6FF", "4D4B42", "39464A", "545454") },
         { "Ember.css", Css("000000", "F3E9DD", "B6A498", "F2AF80", "36261F", "45352D", "85614C") },
         { "Iris.css", Css("000000", "ECEAF2", "AAA5BA", "B4A4EF", "28233B", "39324A", "72668C") }

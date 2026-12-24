@@ -43,11 +43,22 @@ partial class Launcher : Form
     }
     protected override void SetVisibleCore(bool value)
     {
-        if (!value)
-            stayOpen = false;
+        if (!value){
+            stayOpen=false;StopQuery();ClosePreview();
+            if(art!=null)art.TrimIcons(16);
+        }
         base.SetVisibleCore(value);
     }
 
+    bool usageLoaded;
+    void EnsureUsage()
+    {
+        if(usageLoaded || !(opt.Ranking || opt.HourRanking))return;
+        usageLoaded=true;
+        try{
+            if(File.Exists(stats))usage=json.Deserialize<Dictionary<string,Hit>>(File.ReadAllText(stats))??usage;
+        }catch(Exception ex){Startup.Trace("Usage: "+ex.GetType().Name);}
+    }
     ToggleStates savedSwitches;
     bool Save(string file, object value)
     {
@@ -95,7 +106,10 @@ partial class Launcher : Form
         {
             try
             {
-                Options o = json.Deserialize<Options>(File.ReadAllText(config));
+                var saved=File.ReadAllText(config);
+                Options o = json.Deserialize<Options>(saved);
+                // Only migrate the previous factory shape. Preserve explicit non-default radii.
+                if(o!=null && o.BarRadius==12 && saved.IndexOf("\"BarTop\"",StringComparison.OrdinalIgnoreCase)<0)o.BarRadius=0;
                 if (o == null || o.Shortcuts == null || o.Aliases == null || o.Links == null ||
                     o.Launcher == null || o.ClipboardKey == null ||
                     o.Links.Any(x => String.IsNullOrEmpty(x.Value)))
@@ -112,13 +126,6 @@ partial class Launcher : Form
         else
             Save(config, opt);
         savedSwitches=new ToggleStates(opt);
-        try
-        {
-            usage = json.Deserialize<Dictionary<string, Hit>>(File.ReadAllText(stats)) ?? usage;
-        }
-        catch
-        {
-        }
         LoadTheme();
         Text = "raybear for Windows";
         Icon = SystemIcons.Application;
@@ -137,9 +144,8 @@ partial class Launcher : Form
         DoubleBuffered = true;
         StartPosition = FormStartPosition.Manual;
         AutoScaleMode = AutoScaleMode.None;
-        using (var g = CreateGraphics()) scale =
-            Math.Min(g.DpiX / 96f, Math.Min(Screen.PrimaryScreen.WorkingArea.Width / 750f,
-                                            Screen.PrimaryScreen.WorkingArea.Height / 474f));
+        var initialArea=Screen.FromPoint(Cursor.Position).WorkingArea;
+        scale=PanelArt.FitScale(Native.DisplayScale(initialArea),initialArea);
         Startup.Trace("Preparing fonts");
         try
         {
@@ -173,6 +179,8 @@ partial class Launcher : Form
             if (!loading)
                 Filter();
         };
+        Activated += delegate { ResumeTyping(); };
+        GotFocus += delegate { ResumeTyping(); };
         input.MouseWheel += Wheel;
         MouseWheel += Wheel;
         Deactivate += delegate
@@ -204,15 +212,16 @@ partial class Launcher : Form
                 Refresh();
             }
             BeginInvoke(new Action(delegate {
-                Startup.Trace("Registering keyboard shortcuts");
-                BindKeys();
-                Startup.Trace("Shortcut " + shortcut);
-                if (!silent && !opt.Compact)
-                    Notice("Ready · " + shortcut + " · Esc to hide");
-                SyncClipboard();
-                WindowAppearance.Apply(this, opt);
+                if(IsDisposed || Disposing)return;
+                StartAppWatch();
                 Scan();
-                InitUpdates();
+                InitBar();
+                BindYasb();
+                Startup.Trace("Bar initialized");
+                if (!silent && !opt.Compact)Notice("Ready · " + shortcut + " · Esc to hide");
+                SyncClipboard();
+                if(!silent || opt.Transparent)WindowAppearance.Apply(this,opt);
+                StartOptionalWork(silent);
             }));
         };
         var menu = new ContextMenuStrip();
@@ -254,8 +263,22 @@ partial class Launcher : Form
         };
         InitExtras();
         Build();
-        SetPage(root, "search apps", "", 0);
+        source=root;
+        BindKeys();
+        Startup.Trace("Hotkey registration · " + shortcut);
+        if(!silent){
+            hint.Text=opt.Minimal && !opt.AIEnabled?"search apps":"search apps    ↓     Tab  chat";
+            ResizePanel();
+        }
         Startup.Trace("Panel initialized");
+    }
+    async void StartOptionalWork(bool silent)
+    {
+        if(silent)await Task.Delay(5000);
+        if(IsDisposed || Disposing)return;
+        if(opt.IndexOn() && building==null && refreshed==default(DateTime))RefreshIndex();
+        if(silent)await Task.Delay(10000);
+        if(!IsDisposed && !Disposing)InitUpdates();
     }
     int Px(int n)
     {
@@ -300,7 +323,7 @@ partial class Launcher : Form
         {
             e.Key = e.Name == "clipboard:history" && bound.ContainsKey(2) ? opt.ClipboardKey : "";
             string combo;
-            if (opt.Available(e) && opt.Shortcuts.TryGetValue(e.Id, out combo) && !String.IsNullOrEmpty(combo))
+            if (opt.Shortcuts.TryGetValue(e.Id, out combo) && !String.IsNullOrEmpty(combo) && opt.Available(e))
             {
                 if (Native.Bind(Handle, id, combo))
                 {
@@ -311,11 +334,56 @@ partial class Launcher : Form
                     status = "Shortcut unavailable · " + combo;
             }
         }
+        if(opt.UseMicDefaults()){
+            var mic=root.FirstOrDefault(x=>x.Id=="bar:mic");
+            if(mic!=null)foreach(string combo in new[]{"Alt+M","Ctrl+Alt+M"}){
+                if(Native.Bind(Handle,id,combo)){
+                    bound[id++]=mic;
+                    if(mic.Key=="")mic.Key=combo;
+                } else status="Shortcut unavailable · "+combo;
+            }
+        }
         tray.Text = "raybear · " + (shortcut.Length > 42 ? "Open" : shortcut);
         if(page==GuidePage && source!=null){int row=selected;source=GuideRows();Filter();SelectRow(row);}
     }
+    bool pendingDisplay;
+    void ApplyMonitor(Rectangle area)
+    {
+        float next=PanelArt.FitScale(Native.DisplayScale(area,Handle),area);
+        if(Math.Abs(scale-next)<.0001f)return;
+        PanelArt fresh;
+        try{fresh=new PanelArt(Theme.Current.EffectiveFont(opt.Font),next);}
+        catch{fresh=new PanelArt("Consolas",next);}
+        var previousArt=art;
+        fresh.VisibleRows=previousArt.VisibleRows;
+        fresh.Pack=previousArt.Pack;
+        SuspendLayout();
+        try{
+            art=fresh;scale=next;
+            input.Font=hint.Font=art.Title;
+            input.SetBounds(Px(16),(Px(50)-input.PreferredHeight)/2,Px(716),input.PreferredHeight);
+            hint.SetBounds(Px(20),Px(10),Px(705),Px(30));
+            ClientSize=new Size(Px(PanelArt.W),Px(art.PanelHeight));
+            using(var path=PanelArt.Round(0,0,Width,Height,Px(24)))Region=new Region(path);
+        }finally{ResumeLayout();previousArt.Dispose();}
+        Invalidate(true);
+    }
+    void ScheduleDisplay()
+    {
+        if(pendingDisplay || !Visible || art==null || Disposing || IsDisposed || !IsHandleCreated)return;
+        pendingDisplay=true;
+        BeginInvoke(new Action(delegate{
+            pendingDisplay=false;
+            if(!Visible || Disposing || IsDisposed)return;
+            var area=Screen.FromControl(this).WorkingArea;
+            ApplyMonitor(area);
+            Location=PanelArt.Position(area,Size,scale);
+        }));
+    }
     protected override void WndProc(ref Message m)
     {
+        if(m.Msg==0x02E0 || m.Msg==0x007E || (m.Msg==0x1A && m.WParam.ToInt64()==47))
+            ScheduleDisplay();
         if (m.Msg == 0x312)
         {
             int id = m.WParam.ToInt32();
@@ -331,6 +399,11 @@ partial class Launcher : Form
                 Open(id == 2);
             else if (bound.TryGetValue(id, out e) && e != null)
             {
+                if(opt.Available(e)){
+                    if(e.Id=="bar:toggle"){SetBar(!opt.DesktopBar);return;}
+                    if(e.Id=="bar:mic"){AudioAction(true,null);return;}
+                    if(e.Id=="bar:control"){ControlsMenu();return;}
+                }
                 RememberWindow();
                 Open(false);
                 if(opt.Available(e))Execute(e);
@@ -350,33 +423,63 @@ partial class Launcher : Form
     void Open(bool history)
     {
         RememberWindow();
+        CheckAppAge();
+        if(painted && opt.IndexOn() && building==null && DateTime.UtcNow-refreshed>TimeSpan.FromMinutes(5))RefreshIndex(true);
         expanded = false;
         status = "";
-        RefreshRunning();
         back.Clear();
         binding = null;
         var area = Screen.FromPoint(Cursor.Position).WorkingArea;
-        Location = new Point(area.Left + Math.Max(0, (area.Width - Width) / 2),
-                             area.Top + Math.Max(0, Math.Min(Px(137), area.Height - Height)));
+        ApplyMonitor(area);
         SetPage(root, "search apps", "", 0);
+        Location=PanelArt.Position(area,Size,scale);
         if (!Visible)
             Show();
         Native.SetForegroundWindow(Handle);
         Activate();
         input.Focus();
-        if (history)
-            History();
+        if (history)History();
+        else RefreshRunning();
+    }
+    bool typingQueued;
+    void FocusSearch()
+    {
+        if(IsDisposed || Disposing || !IsHandleCreated || input.IsDisposed || input.Focused)return;
+        if(!LauncherInput.CanFocus(Visible,Enabled && input.CanFocus,binding!=null,
+                                  Native.GetForegroundWindow()==Handle))return;
+        int start=input.SelectionStart,length=input.SelectionLength;
+        input.Focus();
+        if(input.Focused)input.Select(start,length);
+    }
+    void ResumeTyping()
+    {
+        if(Disposing || IsDisposed || !IsHandleCreated || !Visible || binding!=null)return;
+        FocusSearch();
+        // Run once after WinForms finishes the mouse/key event and queued UI rebuilds.
+        if(typingQueued)return;
+        typingQueued=true;
+        BeginInvoke(new Action(delegate{typingQueued=false;FocusSearch();}));
+    }
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if(e.Button==MouseButtons.Left)ResumeTyping();
     }
     void SetPage(List<Entry> entries, string title, string query, int row)
     {
+        bool preserve=LauncherInput.PreserveCaret(page,title,input.Text,query);
         source = entries;
         page = title;
-        loading = true;
-        input.Text = query;
-        input.SelectionStart = query.Length;
-        loading = false;
+        if(!preserve){
+            loading=true;
+            try{
+                input.Text=query;
+                input.Select(input.TextLength,0);
+            }finally{loading=false;}
+        }
         Filter();
         SelectRow(row);
+        ResumeTyping();
     }
     void Push(List<Entry> entries, string title)
     {
@@ -384,7 +487,7 @@ partial class Launcher : Form
         var name = page;
         var q = input.Text;
         var i = selected;
-        back.Push(() => SetPage(name == LinkPage ? LinkRows() : name == UpdatesPage ? UpdateRows() : name == FeaturesPage ? FeatureRows() : name == GuidePage ? GuideRows() : name == ExtensionsPage ? ExtensionRows() : name == CalendarPage ? CalendarRows() : name == "Spotify" ? MusicRows() : name == "Obsidian" ? VaultRows() : before, name, q, i));
+        back.Push(() => SetPage(name==SmartPage ? SmartRows() : name==BarPage ? BarRows() : name==WidgetsPage ? WidgetRows() : name == LinkPage ? LinkRows() : name == UpdatesPage ? UpdateRows() : name == FeaturesPage ? FeatureRows() : name == GuidePage ? GuideRows() : name == ExtensionsPage ? ExtensionRows() : name == CalendarPage ? CalendarRows() : name == "Spotify" ? MusicRows() : name == "Obsidian" ? VaultRows() : before, name, q, i));
         SetPage(entries, title, "", 0);
     }
     void GoBack()
@@ -397,14 +500,19 @@ partial class Launcher : Form
     static readonly Dictionary<string,Hit> noUsage=new Dictionary<string,Hit>();
     void Filter()
     {
+        StopQuery();ClosePreview();
         hint.Text = page;
         hint.Visible = input.TextLength == 0;
         string q = input.Text.Trim();
+        bool wasCollapsed=art.VisibleRows==0;
         bool collapsed=source==root && opt.Compact && input.TextLength==0 && !expanded;
-        shown = collapsed ? new List<Entry>() : page==PrefixPage ? PrefixRows(input.Text) : page==GuidePage ? Keybinds.Filter(source,q) : Search.Rank(source, q, source == root && opt.Ranking ? usage : noUsage, opt);
+        if(!collapsed && source==root)EnsureUsage();
+        shown = collapsed ? new List<Entry>() : page==PrefixPage ? PrefixRows(input.Text) : page==GuidePage ? Keybinds.Filter(source,q) : Search.Rank(source, q, source == root && (opt.Ranking || opt.HourRanking) ? usage : noUsage, opt);
         if (source == root)
         {
             shown.RemoveAll(e=>!opt.VisibleInSearch(e,q));
+            foreach(var hit in shown)hit.Pinned=opt.Pins.Contains(hit.Id);
+            if(opt.Pins.Count>0)shown=shown.OrderBy(e=>e.Pinned?opt.Pins.IndexOf(e.Id):int.MaxValue).ToList();
             Special(q);
         }
         if (page == "search symbols")
@@ -412,6 +520,7 @@ partial class Launcher : Form
         if (source == root && input.TextLength != 0)
             expanded = false;
         ResizePanel();
+        if(wasCollapsed && art.VisibleRows>0)RefreshRunning();
         UpdatePulse();
         if (art.VisibleRows == 0)
         {
@@ -441,14 +550,14 @@ partial class Launcher : Form
             return;
         try
         {
-            if (source == root && opt.Ranking && root.Contains(e))
+            if (source==root && root.Contains(e) && (opt.Ranking || (opt.HourRanking && e.Kind=="Application")))
             {
+                EnsureUsage();
                 Hit h;
                 if (!usage.TryGetValue(e.Id, out h) || h == null)
                     usage[e.Id] = h = new Hit();
                 long now = DateTime.UtcNow.Ticks;
-                h.Weight = h.Value(now) + 1;
-                h.Time = now;
+                h.Record(now,DateTime.Now.Hour,opt.Ranking,opt.HourRanking && e.Kind=="Application");
                 Save(stats, usage);
             }
             status = "";
@@ -461,6 +570,7 @@ partial class Launcher : Form
         {
             Notice(ex.Message);
         }
+        finally { ResumeTyping(); }
     }
     void Actions()
     {
@@ -475,6 +585,13 @@ partial class Launcher : Form
                                                },
                                                "↵"),
                                      new Entry("Copy", () => CopyEntry(e), "⧉") };
+        if(CanPin(e))list.Add(new Entry(opt.Pins.Contains(e.Id)?"Unpin result":"Pin result",delegate{GoBack();TogglePin(e);},"★","Ctrl+P"));
+        if(CanPreview(e)){
+            var previousRows=shown;
+            list.Add(new Entry("Inline preview",delegate{
+                GoBack();StopQuery();shown=previousRows;SelectRow(shown.IndexOf(e));Preview(e);
+            },"◉","Ctrl+I"));
+        }
         if (e.Kind == "Application")
             list.Add(new Entry("Launch again",
                                () =>
@@ -518,12 +635,21 @@ partial class Launcher : Form
     protected override bool ProcessCmdKey(ref Message m, Keys k)
     {
         Keys c = k & Keys.KeyCode;
+        if(page==WidgetsPage && binding==null && (k==(Keys.Control|Keys.Up) || k==(Keys.Control|Keys.Down))){
+            if(Current==null || input.TextLength!=0){Notice("Clear the filter to move widgets",false);return true;}
+            string name=Current.Name;
+            if(!opt.BarOrder.Contains(name)){Notice("Select a right-side widget",false);return true;}
+            int delta=c==Keys.Up?-1:1;
+            BarSave(delegate{if(opt.MoveWidget(name,delta))selected+=delta;},true);
+            return true;
+        }
         if (binding != null)
         {
             if (c == Keys.Escape)
             {
                 binding = null;
                 Notice("");
+                ResumeTyping();
                 return true;
             }
             if (c == Keys.Delete)
@@ -552,10 +678,23 @@ partial class Launcher : Form
             Save(config, opt);
             BindKeys();
             Invalidate();
+            ResumeTyping();
             return true;
+        }
+        if(previewItem!=null){
+            if(k==Keys.Escape || k==(Keys.Control|Keys.I)){ClosePreview();SelectRow(selected);return true;}
+            if(k==Keys.Enter){var item=previewItem;ClosePreview();Execute(item);return true;}
+            if(k==Keys.Up || k==Keys.Down || k==Keys.PageUp || k==Keys.PageDown)return true;
+            if((k&Keys.Control)!=0)ClosePreview();
         }
         switch (k)
         {
+        case Keys.Control|Keys.P:
+            if(CanPin(Current)){TogglePin(Current);return true;}
+            break;
+        case Keys.Control|Keys.I:
+            if(CanPreview(Current)){Preview(Current);return true;}
+            break;
         case Keys.Escape:
             GoBack();
             return true;
@@ -574,7 +713,6 @@ partial class Launcher : Form
             {
                 expanded = true;
                 Filter();
-                RefreshRunning();
                 return true;
             }
             SelectRow(selected + 1 >= shown.Count ? 0 : selected + 1);
@@ -638,10 +776,11 @@ partial class Launcher : Form
     }
     void Wheel(object s, MouseEventArgs e)
     {
-        SelectRow(selected - Math.Sign(e.Delta) * 3);
+        if(previewItem==null)SelectRow(selected - Math.Sign(e.Delta) * 3);
     }
     protected override void OnMouseDown(MouseEventArgs e)
     {
+        if(previewItem!=null){ClosePreview();SelectRow(selected);return;}
         int y = (int)(e.Y / scale), x = (int)(e.X / scale);
         input.Focus();
         if (binding != null)
@@ -674,8 +813,9 @@ partial class Launcher : Form
             return;
 
         art.Draw(e.Graphics, shown, selected, offset,
-                 status != "" ? status : page==GuidePage ? (Current!=null && Current.GuideCopy?"Enter  copy label":"Enter  select   Ctrl+D  hide/show") : (page == "search apps" ? "" : page == "themes   /   choose a palette" ? "Enter  apply     Esc  back" : page),
+                 previewItem!=null?"Esc  close preview    Enter  open":status != "" ? status : page==GuidePage ? (Current!=null && Current.GuideCopy?"Enter  copy label":"Enter  select   Ctrl+D  hide/show") : (page == "search apps" ? "" : page == "themes   /   choose a palette" ? "Enter  apply     Esc  back" : page),
                  Current != null && (root.Contains(Current) || Current.GuideTarget!=null) && binding == null);
+        if(previewItem!=null)PaintPreview(e.Graphics);
         if (!painted)
         {
             painted = true;
@@ -684,13 +824,19 @@ partial class Launcher : Form
     }
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        StopAppWatch();
         ReleaseKeys();
+        StopQuery();if(building!=null)building.Cancel();ClosePreview();
+        ReleaseYasb();
         StopPlayingBar();
         if (musicCancel != null) musicCancel.Cancel();
         if (calendarJob != null) calendarJob.Cancel();
         Native.RemoveClipboardFormatListener(Handle);
         if (clipboardRetry != null) clipboardRetry.Dispose();
+        StopBar();mediaTick.Dispose();barTick.Dispose();peaks.Dispose();motionTick.Dispose();
         StopPomo();
+        if(confirmation!=null)confirmation.Close();
+        if(activeReminder!=null)activeReminder.Close();
         CloseCaffeineBar();
         if (awake)
             Native.SetThreadExecutionState(0x80000000);

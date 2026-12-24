@@ -118,7 +118,8 @@ partial class Launcher
             if(IsDisposed||Disposing||(!manual&&!opt.AutoUpdates))return;
             ready=version!=null;
             updateState=ready?"Ready · "+version+" · restart to install":"Up to date · check again";
-            if(ready && !manual)tray.ShowBalloonTip(3500,"Raybear "+version,"Ready to install on restart. Open Settings → Updates.",ToolTipIcon.Info);
+            if(ready && !manual && opt.DesktopBar)BarEvent("Update ready · "+version);
+            else if(ready && !manual)tray.ShowBalloonTip(3500,"Raybear "+version,"Ready to install on restart. Open Settings → Updates.",ToolTipIcon.Info);
         }catch(Exception ex){Startup.Trace("Update check "+ex.GetType().Name);updateState="Update unavailable · retry";}
         finally{checking=false;if(!IsDisposed&&!Disposing)RefreshUpdates();}
     }

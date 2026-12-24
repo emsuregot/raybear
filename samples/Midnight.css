@@ -1,0 +1,10 @@
+:root {
+    --font-family: "Fira Code", Consolas, monospace;
+    --background: #000000;
+    --text: #CDD6F4;
+    --muted: #A6ADC8;
+    --accent: #94E2D5;
+    --selection: #1E1E2E;
+    --border: #313244;
+    --scrollbar: #585B70;
+}

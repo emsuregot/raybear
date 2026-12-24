@@ -10,6 +10,18 @@
 
 A clean profile opens in search-only mode. To run at login, choose **Settings → Launch at sign-in**. To update from a build older than 0.20 or a developer preview, install the first publisher release manually once.
 
+## Fast sign-in
+
+Keep raybear.exe in a permanent folder. Press **Alt+Space → settings → Launch at sign-in** and select **Fast** once. A fresh installation starts with sign-in off. Existing shortcuts stay unchanged until you choose a mode.
+
+- **Fast** asks Windows Task Scheduler to start this copy hidden at your own interactive logon, on battery or mains, with zero configured delay. It uses your normal account without elevation or a saved password. After verifying the task, Raybear removes its old Startup shortcut.
+- **Standard** uses the Startup folder. Use it if your Windows policy blocks scheduled tasks.
+- **Off** removes Raybear's sign-in registrations. Select it before uninstalling. After moving the EXE, select your preferred mode again.
+
+Sign out and back in. Try Alt+Space as soon as the desktop appears. Under **Launch at sign-in → View startup timing**, compare the first timestamp with **Hotkey registration** and **Desktop apps ready**. Elapsed times begin when Raybear runs. They exclude time Windows spent waiting to launch it. The log is replaced on each run.
+
+At hidden sign-in, app search starts first. Optional content indexing and update checks are scheduled later. Opening search can trigger indexing earlier. Windows controls actual launch timing.
+
 ## Quicklinks
 
 In **Settings → Quicklinks**, turn Quicklinks on. Choose **Add Quicklink** or type a command in the launcher. These examples assume the default prefix `!`. If yours is a dot, substitute `.` throughout.

@@ -77,6 +77,7 @@ partial class Launcher
         input.Font=hint.Font=art.Title;
         oldArt.Dispose();
         Theme.Current = next;
+        if(opt.DesktopBar && opt.BarSync)QueueBarReload();
         BackColor = input.BackColor = hint.BackColor = next.Background;
         input.ForeColor = next.Text;
         hint.ForeColor = next.Muted;

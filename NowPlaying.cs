@@ -53,10 +53,12 @@ internal sealed class MediaReader
     }
     public sealed class Track
     {
-        public string Key, Title, Artist;
+        public string Key, Title, Artist, Source;
+        public bool Playing;
+        public TimeSpan Position,Duration;
         public object Properties;
     }
-    public Track Read(bool spotify)
+    public Track Read(bool spotify,bool bar=false,bool timelineNeeded=true)
     {
         token.ThrowIfCancellationRequested();
         var sessions = spotify ? (IEnumerable)managerType.GetMethod("GetSessions").Invoke(manager,null)
@@ -67,7 +69,9 @@ internal sealed class MediaReader
             string source = (string)Get(sessionType,session,"SourceAppUserModelId");
             if(spotify && !PlaybackRule.IsSpotify(source)) continue;
             var playback = sessionType.GetMethod("GetPlaybackInfo").Invoke(session,null);
-            if(playback == null || Get(Contract(Media+"PlaybackInfo"),playback,"PlaybackStatus").ToString()!="Playing") continue;
+            if(playback==null)continue;
+            string status=Get(Contract(Media+"PlaybackInfo"),playback,"PlaybackStatus").ToString();
+            if(status!="Playing" && !(bar && status=="Paused"))continue;
             var properties = Result(sessionType,session,"TryGetMediaPropertiesAsync");
             if(properties==null) continue;
             Type type = Contract(Media+"MediaProperties");
@@ -75,10 +79,33 @@ internal sealed class MediaReader
             if(title.Length==0) continue;
             string artist = PlaybackRule.Line((string)Get(type,properties,"Artist"));
             if(artist.Length==0) artist = PlaybackRule.Line((string)Get(type,properties,"AlbumArtist"));
-            return new Track { Title=title, Artist=artist, Properties=properties,
+            var track=new Track { Source=source??"", Playing=status=="Playing", Title=title, Artist=artist, Properties=properties,
                 Key=source+"\n"+title+"\n"+artist };
+            if(bar && timelineNeeded)try {
+                var timeline=sessionType.GetMethod("GetTimelineProperties").Invoke(session,null);
+                var tt=Contract(Media+"TimelineProperties");
+                track.Position=(TimeSpan)Get(tt,timeline,"Position");
+                track.Duration=(TimeSpan)Get(tt,timeline,"EndTime");
+                if(track.Playing){
+                    var updated=(DateTimeOffset)Get(tt,timeline,"LastUpdatedTime");
+                    var delta=DateTimeOffset.UtcNow-updated;
+                    if(delta>TimeSpan.Zero && delta<track.Duration)track.Position+=delta;
+                }
+            }catch(Exception ex){Debug.WriteLine(ex.Message);}
+            return track;
         }
         return null;
+    }
+    public bool Transport(string method,string expectedKey,long ticks)
+    {
+        var session=managerType.GetMethod("GetCurrentSession").Invoke(manager,null);
+        if(session==null)return false;
+        if(method=="TryChangePlaybackPositionAsync"){
+            var track=Read(false,true);
+            if(track==null || track.Key!=expectedKey)return false;
+            return (bool)Result(sessionType,session,method,ticks);
+        }
+        return (bool)Result(sessionType,session,method);
     }
     public Bitmap Artwork(Track track)
     {
@@ -100,7 +127,16 @@ internal sealed class MediaReader
             using(var image=Image.FromStream(ms))
             {
                 if(image.Width>4096 || image.Height>4096) return null;
-                return new Bitmap(image,144,144);
+                int side=Math.Min(384,Math.Max(image.Width,image.Height));
+                var tile=new Bitmap(side,side);
+                try{
+                    using(var g=Graphics.FromImage(tile)){
+                        g.Clear(Color.FromArgb(16,16,16));
+                        g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                        g.DrawImage(image,BarLayout.FitCover(image.Width,image.Height,side));
+                    }
+                    return tile;
+                }catch{tile.Dispose();throw;}
             }
         }
         catch(Exception ex) { Debug.WriteLine(ex.Message); return null; }
@@ -160,7 +196,7 @@ partial class Launcher
                 if(song==null) { candidate=null; continue; }
                 if(!PlaybackRule.Confirmed(before,candidate,song.Key)) { candidate=song.Key; continue; }
                 art = await Task.Run(()=>reader.Artwork(song),token);
-                if(token.IsCancellationRequested || IsDisposed || !opt.NowPlaying || activeReminder!=null || caffeineBar!=null) return;
+                if(token.IsCancellationRequested || IsDisposed || !opt.NowPlaying || confirmation!=null || activeReminder!=null || caffeineBar!=null) return;
                 var popup = new ReminderPopup(song.Title, Icon, Theme.Current.EffectiveFont(opt.Font),song.Artist,art);
                 art=null;
                 playingBar=popup;

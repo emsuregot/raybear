@@ -1,10 +1,166 @@
-# raybear 0.20.9 for Windows
+# raybear 1.0.0 for Windows
 
 A minimal Windows app launcher with optional commands and integrations. For the source package, run `build.cmd test` on Windows before starting Raybear. The Windows package includes the executable. See [sharing and release instructions](SHARING.md).
 
+## Fast sign-in
+
+Keep raybear.exe in a permanent folder. Press **Alt+Space → settings → Launch at sign-in** and select **Fast** once. A fresh installation starts with sign-in off. Existing shortcuts stay unchanged until you choose a mode.
+
+- **Fast** asks Windows Task Scheduler to start this copy hidden at your own interactive logon, on battery or mains, with zero configured delay. It uses your normal account without elevation or a saved password. After verifying the task, Raybear removes its old Startup shortcut.
+- **Standard** uses the Startup folder. Use it if your Windows policy blocks scheduled tasks.
+- **Off** removes Raybear's sign-in registrations. Select it before uninstalling. After moving the EXE, select your preferred mode again.
+
+Sign out and back in. Try Alt+Space as soon as the desktop appears. Under **Launch at sign-in → View startup timing**, compare the first timestamp with **Hotkey registration** and **Desktop apps ready**. Elapsed times begin when Raybear runs. They exclude time Windows spent waiting to launch it. The log is replaced on each run.
+
+At hidden sign-in, app search starts first. Optional content indexing and update checks are scheduled later. Opening search can trigger indexing earlier. Windows controls actual launch timing.
+
+## Low CPU mode
+
+Open Settings → Desktop bar → Low CPU mode. This switch starts off. It pauses the native visualizer and label scrolling without changing your saved choices. It checks for playing media every 700 ms, paused media every second and an absent session every two seconds. The open media panel checks more frequently. Controls still request immediate updates. The task list checks every eight seconds and on foreground changes. Installer notifications remain enabled. The fallback scan waits at least three minutes between checks. External YASB widgets are managed separately.
+
+All modes cache shaded artwork, limit scrolling repaints to the media tile, skip unchanged bar redraws, avoid repeated visualizer paints during silence and read the media timeline only when needed.
+
+To compare, keep the same Firefox tabs and Discord call open. Press Ctrl+Shift+Esc, check CPU, GPU, memory and disk in Task Manager for 30 seconds, then quit Raybear from its tray icon and repeat. Start the extracted build, enable Low CPU mode and repeat once more. Hiding the launcher with Esc leaves the background bar running. Settings are shared with other copies. Updates are optional.
+
+## Automatic app refresh · 0.22.1
+
+Leave Raybear running. Install an app and search with Alt+Space. Raybear watches the user and shared Start Menu program folders and desktops. After about a second without changes it refreshes the list in the background. It also watches local package folders and checks again six seconds later for delayed Store registration. Renames and removals refresh the list too.
+
+If an installer sends no notification, opening the launcher triggers another check when the catalog is at least 30 seconds old. While the launcher stays open it checks every minute. You can also type **raybear:refresh**. No file-content indexing or extra extension is required.
+
+For a portable app that Windows does not list, put a shortcut in the Start Menu Programs folder (Win+R, **shell:programs**) or directly on the desktop. The app list accepts .lnk, .exe and .appref-ms entries, excludes uninstallers and includes registered packaged apps.
+
+## 0.22.0 · Performance & Polish
+
+This build includes the 0.21.10 display changes. Quit Raybear from the tray before running the build in a separate folder. Existing settings are shared. No new feature switches are required.
+
+- Startup defers optional bar setup until after the first window is shown, skips unused usage data and avoids overlapping app scans.
+- Search keeps stable ties, caches normalized tags and does less work per query. Running indicators refresh asynchronously. The local index releases its temporary lookup tables after building.
+- The launcher retains up to 64 native icons during use and the 16 most recently used icons when hidden. The bundled font loads in chunks.
+- Chat focus transitions use elapsed time. Dismissing a notification during its entrance continues from its current opacity. Task icons refresh when the window list changes, and the visualizer timer stops when the meter is hidden.
+
+To verify on Windows, run `build.cmd test` in the source folder. Compare cold launches using the Starting .NET and Panel painted timestamps in `%TEMP%\raybear-startup.log` on the same PC. Test startup with the launcher visible. For idle memory, compare private working sets in Task Manager after scrolling through apps and hiding the launcher. Use identical extensions and Windows scale settings.
+
+## High DPI and mixed monitors
+
+The launcher uses the Windows scale of the screen under your pointer when you open it. It fits the available work area and refreshes the fonts, icons, input box and rounded outline when the scale changes. Each native bar uses its own monitor. Chat, setup windows, notifications and dropdowns measure the target display when they open. Close and reopen these secondary windows after changing display settings. Older systems fall back to system scaling.
+
+For a Windows smoke test, quit the running copy from the tray and run the extracted build. Open Alt+Space on each screen. Check the caret and selected row, scroll a long list, expand a file preview, and click icons on both bars. Try changing Windows Display scale with the launcher visible, then repeat after disconnecting the second display. The build shares your settings and has no publishing credentials.
+
+## Background playback
+
+Open **Settings → Extensions → Spotify**, enable **Background playback** and select **Connect for playback**. Sign in once to allow playback control. Existing search-only connections need this new permission. Spotify Premium and an active Spotify Connect device are required. Select this computer in Spotify and start a song once before minimizing it. If your phone or speaker is active, playback goes there instead.
+
+With a dot prefix, enter **.play Reckoner** and press Enter to play the top result. Use **Choose a track** to pick a specific match. The **.song** alias works the same way. Raybear sends the request directly to Spotify and does not launch an app or browser on playback failure. **Open Spotify search** is an explicit foreground action. Album and playlist commands keep their existing behavior.
+
+The switch starts off. Turning it off restores foreground search. It does not revoke authorization. For a search-only connection, reconnect with the switch off. To revoke the grant, use [Spotify account apps](https://www.spotify.com/account/apps/).
+
+## Smart search
+
+Press **Alt+Space**, type **settings** and open **Smart search**. New profiles start with learning, indexing and previews off. Existing ranking preferences carry over.
+
+| Shortcut or example | What it does |
+| --- | --- |
+| Ctrl+P | Pin or unpin the selected app or command. Pinned matches appear first. Press Down in an empty compact launcher to expand it. |
+| Ctrl+I | Preview a local file or folder when inline previews are enabled. Esc returns to results. Enter opens the item. |
+| file: report | Find a file by name. |
+| folder: projects | Find a folder by name. |
+| in: river | Search inside .txt, .md and .markdown files for two or more characters. |
+| recent: | List available files from Windows Recent Items. |
+| bm: github | Match bookmark titles and web addresses from the browsers you enable. |
+
+Ordinary searches of two or more characters also include matching names and bookmarks. Use **in:** for contents. Preview shows up to 4,096 text characters, 12 folder entries, an image thumbnail or basic file details. Images are limited to 12 MB and 16 megapixels.
+
+Choose a folder before enabling indexing to limit what is read. The first custom location replaces Desktop, Documents and Downloads. Removing the last custom folder turns both file switches off. Raybear scans local fixed drives, skipping hidden, system, offline and linked entries. The background index lives in memory. It refreshes at startup, on opening after five minutes and through **Refresh index**. Limits are 25,000 paths, 65,536 characters per text file, 8,388,608 characters overall, 120 recent shortcuts and 10,000 unique bookmarks. Each query returns up to 60 indexed matches.
+
+Enable Chrome, Edge, Zen or Firefox separately. Raybear reads standard local profile folders and includes only HTTP and HTTPS bookmarks. If a profile is locked, close the browser and refresh. Custom profile locations may be missed.
+
+**Adaptive ranking** uses launch frequency and recency. **Learn apps by hour** uses local-hour counts from apps launched through Raybear. Both use usage.json. Turning them off stops learning and scoring. Use **Reset ranking history** to clear past counts. Pins and folder choices are saved in settings.json.
+
+## Native desktop bar
+
+**Desktop bar → Animate widget clicks** adds a 210 ms accent pulse. It defaults on for the optional native bar and respects the Windows menu animation preference. Click actions run on release without waiting for the pulse. YASB renders its own widgets.
+
+
+The desktop bar is optional and starts disabled. It runs in the same process as the launcher. To use your existing YASB bar instead, leave the native bar off and follow [YASB.md](YASB.md). Adding or removing the optional button requires choosing and confirming a configuration file. Leave the Windows taskbar in place. Its system tray still holds the Raybear icon.
+
+### Try it
+
+1. Quit any running copy of Raybear from its tray icon. Extract the build into a separate folder and run raybear.exe. Local and published builds share your local preferences. Back up %LOCALAPPDATA%\raybear\settings.json if you want to keep a copy.
+2. Press Alt+Space and type settings. Open Desktop bar and turn on Enable desktop bar. Alternatively enter !bar show or .bar show if you use the dot prefix. Right-click the clock for its settings. Use .bar hide to disable it.
+3. For the black Fira Code layout choose Settings → Themes → Midnight. The bar follows the launcher palette and font by default. For independent colors choose Desktop bar → Bar theme and select a theme or Use custom bar.css. Edit bar.css, save changes and use .bar reload. The file at %LOCALAPPDATA%\raybear\bar.css accepts the same :root variables as launcher themes. It does not parse YASB stylesheets. Select Use launcher transparency and backdrop to inherit your appearance settings. Windows effects depend on the device and OS.
+4. Adjust height, corner radius, gap, seconds and displays in Desktop bar. Defaults are 34 logical pixels high, square outer corners and all displays. Turning All displays off selects the primary display. Use Settings → Launch at sign-in for the whole app. The bar uses Windows app-bar registration and steps aside for fullscreen notifications from the shell.
+5. In Widgets select the items you want. Opening a dropdown can read audio levels and enabled media even when those widgets are hidden. Feature switches are independent. Enable Media, Pomodoro, Tools or System in Features to use the corresponding widgets. Clipboard, AI and extensions require their own opt-ins. On narrow displays some widgets collapse. The bear opens search and the sliders icon opens Control Center.
+6. Assign global shortcuts in Desktop bar → Assign bar shortcuts. Select a bar: command and press Ctrl+B. Alt+M and Ctrl+Alt+M toggle the microphone when the bar is enabled. An assigned bar:mic shortcut replaces both defaults. Turn off Default mic shortcuts under Desktop bar to release them. If a key is busy, quit YASB or the conflicting app and restart Raybear.
+
+### Keyboard focus in 0.21.7
+
+After a setting changes, type directly into the visible launcher. When a settings page refreshes with the same filter, it preserves the caret and selection. Switching to another app, a dialog or shortcut capture takes priority over search.
+
+On Windows, open Settings → Features and click a toggle. Type a filter immediately. Repeat with Enter, then change a desktop bar setting and type again after the bar redraws. Switch apps while a bar change is in progress and check that typing stays in the selected app.
+
+### Switching bars and playback in 0.21.6
+
+Open Settings → Desktop bar. Enable desktop bar asks a running YASB to stop before Raybear takes the top edge. YASB · start / stop closes the native bar and starts YASB if needed. Turning the active switch off leaves both off. The existing widget and config.yaml stay intact. Choose yasbc.exe if automatic discovery fails. See YASB.md for startup behavior.
+
+For the native spectrum, enable Media in Features and set Audio visualizer to Spectrum in Desktop bar. The selector cycles through Off, Spectrum and Level. Spectrum uses Windows playback loopback and a built-in eight-band FFT. Playback samples are processed locally in memory and never saved or sent. It uses the default output device, including audio from other apps. If the format is unsupported the meter falls back to Level. After changing output devices use .bar reload. No CAVA install is needed. YASB retains its own visualizer.
+
+The native bar checks the current Windows media session at 200 ms intervals while a track is active and 500 ms while waiting for playback. The label refreshes independently of artwork. Pausing freezes the YASB-style caption and shows a pause symbol. The overlay extends past the image bounds within a common clip, with dark fades along the top, bottom and sides. Player and Windows metadata latency can still affect visible response.
+
+### Music and app labels in 0.21.5
+
+The optional native media widget now uses a YASB-inspired background with faded artwork, a 16-character viewport and a left-scrolling title and artist. Right-click for title only or back, middle-click for playback and left-click for the player. Turn off Scroll long media labels for stationary text. Turn off YASB media style to restore the separate cover tile and your old display preferences. YASB media style works without installing YASB.
+
+The active window and task icon tooltips use short app names by default. Turn on Show full window title in Settings → Desktop bar for document and tab titles. The window switcher still shows complete titles. Process names can be generic for Windows-hosted apps.
+
+If you use YASB as your only bar, see YASB.md for the optional active window snippet.
+
+### Windows smoke test
+
+1. Exit YASB, enable Desktop bar and Media, then play a long track in Spotify. Compare the title with the Windows media session, pause and resume, try title-only mode and close Spotify.
+2. Open Control Center and verify alignment under the right-hand icon. Test Escape and outside-click dismissal on each screen.
+3. In Windows Sound settings verify that Alt+M changes the default microphone mute state once. Change input level while muted and confirm mute stays on. Restore the original state and try Ctrl+Alt+M.
+4. Turn off the bar and confirm the shortcuts are released.
+
+### Using the bar
+
+- Left side — click the bear or search symbol for the launcher. Click the foreground window to minimize it, a minimized window to restore it or another window to focus it. The default task limit is eight windows. Click the title for the full switcher.
+- Clock — hover for seconds or the current Pomodoro time. Click for recent bar events. Major alerts still use Raybear's original popup below the reserved area. The bar keeps the last 20 short event labels in memory, without copying the text of reminders or AI replies. It does not read other apps' notification histories.
+- Media — the optional meter shows the playback spectrum or recent output levels. The media tile uses the current Windows media session, with artwork when available. Click for previous, play/pause and next. Middle-click toggles playback. The music provider and Windows must expose media metadata.
+- Timer — click Pomodoro to manage a session and middle-click to pause or resume. The compact countdown stays on the strip when the floating five-second status closes. Click Caffeine to toggle the existing keep-awake request.
+- Sound — click the mic to toggle the default capture endpoint. This applies across apps that use that device. Click volume to toggle speaker mute, or scroll over it in two-point steps where Windows routes wheel events to the bar. The battery widget is omitted on systems without a battery.
+- Other optional widgets open clipboard history, calendar, Obsidian capture, AI chat, Windows wallpaper settings or the updater. Power actions use the existing System commands. Selecting Lock locks immediately. Sleep, shutdown and restart ask for confirmation.
+- While enabled, the bar samples the clock, battery and audio at one-second intervals. The window list refreshes approximately every three seconds. Media uses a separate timer. The optional visualizer and scrolling media text use faster timers. The bar releases its shell reservation when hidden or when Raybear exits.
+
+### Dot-prefix commands
+
+The factory prefix is !. Existing quicklinks with the same names take precedence.
+
+| Command | Action |
+|---|---|
+| .bar | Open bar settings |
+| .bar show / .bar hide | Enable or disable the bar |
+| .bar edit / .bar reload | Edit independent CSS or reapply bar settings |
+| .control | Open the Control Center dropdown. Select More for launcher actions |
+| Alt+M or Ctrl+Alt+M | Toggle default microphone while the bar is enabled, unless reassigned or disabled |
+| .mic | Toggle the default microphone |
+| .volume 50 | Set playback volume. A positive value unmutes speakers |
+| .brightness 70 | Set brightness on WMI-compatible built-in displays |
+| .music | Current media controls |
+| .notifications | Recent Raybear bar events |
+| .workspace add study | Create a group, then add installed applications |
+| .workspace study | Review the group before choosing Open all |
+| .workspace | Manage groups or switch windows |
+
+Workspaces store up to twelve launcher app IDs per group. They do not save window positions, tabs or documents. Removing a group leaves its apps installed. To recover from a display issue, quit the tray app, run raybear.exe --no-bar and disable Desktop bar before your next launch.
+
+### Windows smoke test before publishing
+
+Verify the bar on your actual monitors and scaling settings. Maximize a window, switch displays, enter fullscreen, exit fullscreen and hide the bar. Check that no space remains reserved. Test audio on a safe device, verify Pomodoro countdown and automatic transitions, try sleep and resume, and confirm that quitting releases the desktop space. These hardware and shell checks require Windows.
+
 ## Downloads and updates
 
-See [Install Raybear](INSTALL.md) for Windows setup and [Publish from GitHub](PUBLISH.md) for the maintainer workflow. Developer previews have no publisher connected. Public builds use the version of the Git tag. After installing a publisher build once, enable Settings → Updates → Automatic updates.
+See [Install Raybear](INSTALL.md) for Windows setup and [Publish from GitHub](PUBLISH.md) for the maintainer workflow. This build uses the existing emsuregot/raybear publisher. Public builds use the version of the Git tag. After installing a publisher build once, enable Settings → Updates → Automatic updates.
 
 ## Quicklinks
 
@@ -158,7 +314,7 @@ The bar appears for up to five seconds at the start of each phase and when you r
 
 Press Alt+Space, type !remind 15m and press Enter. Add a message if you like, for example !remind 1h Check the export. Use one whole number with s, m, h or d for up to 365 days. !remind 10s is a quick sound test. Run reminders:list to see pending reminders and select one to cancel it.
 
-Scheduling is silent. When a reminder is due, raybear opens a black reminder bar at the top center of the screen under your pointer. New alerts appear first. Scroll long messages with the wheel or drag the thin scrollbar. Click × to dismiss all visible reminders. There is no Windows banner. Enable Notification sounds in Features to hear the embedded chime. Keep raybear in the tray. The computer must be awake for an on-time alert. Pending reminders are stored as plain text in reminders.json. Missed reminders appear on resume or when you next run raybear.
+Scheduling shows a silent confirmation for about four seconds, even during a Pomodoro. When a reminder is due, raybear opens a black reminder bar at the top center of the screen under your pointer. New alerts appear first. Scroll long messages with the wheel or drag the thin scrollbar. Click × to dismiss all visible reminders. There is no Windows banner. Enable Notification sounds in Features to hear the embedded chime. Keep raybear in the tray. The computer must be awake for an on-time alert. Pending reminders are stored as plain text in reminders.json. Missed reminders appear on resume or when you next run raybear.
 
 ## Appearance
 
@@ -212,7 +368,7 @@ An independent C# implementation of the launcher in [Sylvan Franklin’s Raymarc
 1. Extract the ZIP to a permanent folder under your user account. Run raybear.exe on Windows 10 or 11 with .NET Framework 4.8. The executable is unsigned. You can review and build the source locally with build.cmd instead.
 2. Press Alt+Space to toggle the panel. If Windows rejects that binding, try Ctrl+Alt+Space. Hover over the bear icon in the system tray to see the active binding. Click it to open or right-click for settings and quit.
 3. If YASB, PowerToys, AutoHotkey or Raycast intercepts the key, change Launcher in settings.json and restart from the tray. No other launcher configuration is changed.
-4. To start hidden at login, open raybear:settings and select Launch at sign-in. This creates a shortcut in your personal Startup folder. Toggle it off before moving or deleting the app.
+4. To start hidden at login, open raybear:settings and select Launch at sign-in. Choose Fast or Standard. Select Off before moving or deleting the app.
 
 The default font is bundled Fira Code. Windows supplies system icons. Actual apps and their order depend on your PC.
 
@@ -252,10 +408,10 @@ Open raybear:settings or edit %LOCALAPPDATA%\raybear\settings.json while the app
 
 The reference files reviewed include AppIndex.swift, UsageStats.swift, Config+DefaultTOML.swift, ClipboardPrivacy.swift, LauncherPanel+Layout.swift, LauncherPanel+Hotkeys.swift and docs/screenshots/apps.png. Core.cs implements match tiers and usage decay. Panel.cs renders the 750 × 474 panel and 11 rows. Launcher.cs manages focus, actions, shortcuts and settings. Commands.cs, Desktop.cs and Native.cs handle Windows integrations.
 
-This preview omits the original vault, autofill, Lua plug-in runtime, embeddings, AI playlist selection and local transcription models. It uses Windows tools for devices, voice typing and uninstall. File search is bounded. The symbols catalog is a subset. Settings are JSON and apply after restart.
+This release omits the original vault, autofill, Lua plug-in runtime, embeddings, AI playlist selection and local transcription models. It uses Windows tools for devices, voice typing and uninstall. File search is bounded. The symbols catalog is a subset. Settings are JSON and apply after restart.
 
 ## Verify or rebuild
 
-Quit the app first. In Command Prompt run build.cmd test in this folder. The script uses the .NET Framework compiler, builds the GUI and runs 440 checks. No NuGet packages are needed. The packaged AnyCPU executable was compiled with Mono against Microsoft .NET Framework 4.8 reference assemblies (Microsoft.NETFramework.ReferenceAssemblies.net48 1.0.3) and the checks ran under Linux. Streaming, Spotify and Google Calendar tests use simulated responses. Live Windows desktop behaviour, Credential Manager and paid provider calls have not been verified.
+Quit the app first. In Command Prompt run build.cmd test in this folder. The script uses the .NET Framework compiler, builds the GUI and runs 477 checks. No NuGet packages are needed. The packaged AnyCPU executable was compiled with Mono against Microsoft .NET Framework 4.8 reference assemblies (Microsoft.NETFramework.ReferenceAssemblies.net48 1.0.3) and the checks ran under Linux. Streaming, Spotify and Google Calendar tests use simulated responses. Live Windows desktop behaviour, Credential Manager and paid provider calls have not been verified.
 
 For a first Windows smoke test, launch Notepad from the panel, open the panel again from Notepad, try a symbol paste, bind a spare shortcut to Pick Color, then quit from the tray and confirm the shortcut is released. Test sign-in launch separately if enabled.

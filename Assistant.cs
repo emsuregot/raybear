@@ -255,6 +255,7 @@ partial class Launcher
         if (chat == null || chat.IsDisposed)
         {
             chat = new ChatPanel(opt, Icon, ConfigureAI, ToggleAI);
+            chat.ReplyReady=delegate{BarEvent("AI reply ready");};
             chat.FormClosed += delegate
             {
                 chat = null;
@@ -276,7 +277,7 @@ class BearForm : Form
     {
         Text = "raybear   /   " + title;
         Icon = icon;
-        StartPosition = FormStartPosition.CenterScreen;
+        StartPosition = FormStartPosition.Manual;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -285,7 +286,7 @@ class BearForm : Form
         ForeColor = Theme.Current.Text;
 
         AutoScaleMode = AutoScaleMode.None;
-        using (var g = CreateGraphics()) dpi = g.DpiX / 96f;
+        dpi = Native.DisplayScale(Screen.FromPoint(Cursor.Position).WorkingArea);
         Font=ThemeFonts.Face(Theme.Current.EffectiveFont("Fira Code"),Px(14));
         ClientSize = new Size(Px(w), Px(h));
         var area = Screen.FromPoint(Cursor.Position).WorkingArea;
@@ -295,6 +296,7 @@ class BearForm : Form
             AutoScrollMinSize = ClientSize;
             Size = new Size(Math.Min(Width, area.Width), Math.Min(Height, area.Height));
         }
+        Location=new Point(area.Left+(area.Width-Width)/2,area.Top+(area.Height-Height)/2);
         KeyPreview = true;
     }
     protected override bool ProcessCmdKey(ref Message m, Keys k)
@@ -349,6 +351,7 @@ class BearForm : Form
 }
 class ChatPanel : Form
 {
+    internal Action ReplyReady;
     readonly Options opt;
     readonly Action settings, off;
     readonly ChatArt art;
@@ -396,8 +399,7 @@ class ChatPanel : Form
         DoubleBuffered = true;
         BackColor = ChatArt.Bg;
         var area = Screen.FromPoint(Cursor.Position).WorkingArea;
-        using (var g = CreateGraphics()) zoom =
-            Math.Min(g.DpiX / 96f, Math.Min((area.Width - 20f) / ChatArt.W, (area.Height - 20f) / ChatArt.H));
+        zoom = Math.Min(Native.DisplayScale(area), Math.Min((area.Width - 20f) / ChatArt.W, (area.Height - 20f) / ChatArt.H));
         art = new ChatArt(opt.Font) { Local = opt.LocalAI,
                             Model = opt.LocalAI ? opt.SelectedModel() : opt.AIProvider + " / " + opt.AIModel };
         ClientSize = new Size(Px(ChatArt.W), Px(ChatArt.H));
@@ -573,10 +575,13 @@ class ChatPanel : Form
         bear.Bounds = Area((ChatArt.W - 160)/2, (ChatArt.Header + art.Divider - 104)/2, 160, 104);
         scroll.Arrange(Area(24, 72, 715, art.Divider - 88), Px(14));
     }
+    double lastFrame;
     void Animate()
     {
-        if (!IsDisposed && !Disposing && !motion.Enabled)
+        if (!IsDisposed && !Disposing && !motion.Enabled){
+            lastFrame=clock.Elapsed.TotalMilliseconds;
             motion.Start();
+        }
     }
     void Dismiss()
     {
@@ -606,18 +611,20 @@ class ChatPanel : Form
                 return;
             }
             Opacity = WindowAppearance.Alpha(opt) * (1 - k * k);
-            Top = startTop + Px((int)(k * k * 7));
+            Top = startTop + (int)Math.Round(k*k*Px(7));
             return;
         }
         if (opening)
         {
-            double k = Effects ? ChatArt.Ease(t / 185) : 1;
+            double k = Effects ? BarLayout.Reveal(t / 185,false) : 1;
             Opacity = WindowAppearance.Alpha(opt) * k;
-            Top = startTop + Px((int)((1 - k) * 10));
+            Top = startTop + (int)Math.Round((1-k)*Px(10));
             opening = k < 1;
         }
         double focus = art.Focused ? 1 : 0;
-        art.Focus = Effects ? art.Focus + (focus - art.Focus) * .32 : focus;
+        art.Focus = Effects ? art.Focus + (focus - art.Focus)*BarLayout.FocusBlend(t-lastFrame) : focus;
+        lastFrame=t;
+        if(Math.Abs(art.Focus-focus)<.01)art.Focus=focus;
         if (doneAt >= 0 && t >= doneAt)
         {
             art.Status = "";
@@ -917,8 +924,10 @@ class ChatPanel : Form
             history = turns;
             art.Status = "";
             art.HasReply = true;
-            if (!token.IsCancellationRequested && !String.IsNullOrWhiteSpace(last))
+            if (!token.IsCancellationRequested && !String.IsNullOrWhiteSpace(last)) {
                 if(opt.Sounds)NotificationSound.Play();
+                if(ReplyReady!=null)ReplyReady();
+            }
         }
         catch (Exception ex)
         {

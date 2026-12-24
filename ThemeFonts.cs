@@ -21,16 +21,18 @@ public static class ThemeFonts
             using(Stream stream=typeof(ThemeFonts).Assembly.GetManifestResourceStream("FiraCode-Regular.ttf"))
                 if(stream!=null)
                 {
-                    using(var memory=new MemoryStream())
-                    {
-                        stream.CopyTo(memory);
-                        byte[] data=memory.ToArray();
-                        buffer=Marshal.AllocCoTaskMem(data.Length);
-                        Marshal.Copy(data,0,buffer,data.Length);
-                        uint count=0;
-                        AddFontMemResourceEx(buffer,(uint)data.Length,IntPtr.Zero,ref count);
-                        embedded.AddMemoryFont(buffer,data.Length);
+                    int size=checked((int)stream.Length);
+                    buffer=Marshal.AllocCoTaskMem(size);
+                    var chunk=new byte[16384];
+                    for(int start=0;start<size;){
+                        int n=stream.Read(chunk,0,Math.Min(chunk.Length,size-start));
+                        if(n==0)throw new EndOfStreamException();
+                        Marshal.Copy(chunk,0,IntPtr.Add(buffer,start),n);
+                        start+=n;
                     }
+                    uint count=0;
+                    AddFontMemResourceEx(buffer,(uint)size,IntPtr.Zero,ref count);
+                    embedded.AddMemoryFont(buffer,size);
                 }
         }
         return embedded.Families.Length>0?new Font(embedded.Families[0],pixels,GraphicsUnit.Pixel):null;
@@ -48,29 +50,26 @@ public static class ThemeFonts
         if(names.Length>8)throw new FormatException("Use up to eight font families");
         return names;
     }
-    static string[] installed;
-    public static void Refresh(){installed=null;}
-    static string[] InstalledNames()
-    {
-        if(installed!=null)return installed;
-        var families=FontFamily.Families;
-        try{
-            installed=families.Where(f=>f.IsStyleAvailable(FontStyle.Regular)).Select(f=>f.Name).ToArray();
-            return installed;
-        }finally{foreach(var f in families)f.Dispose();}
-    }
+    static readonly System.Collections.Generic.HashSet<string> missing=
+        new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    public static void Refresh(){missing.Clear();}
     public static Font Face(string requested,float pixels)
     {
         string[] list;
         try {list=ParseFamilies(requested);}catch(FormatException){list=new[]{"Fira Code"};}
-        var families=InstalledNames();
         foreach(string name in list.Concat(new[]{"Fira Code","Consolas","monospace"}))
         {
             if(name.Equals("monospace",StringComparison.OrdinalIgnoreCase))return new Font(FontFamily.GenericMonospace,pixels,GraphicsUnit.Pixel);
             if(name.Equals("sans-serif",StringComparison.OrdinalIgnoreCase))return new Font(FontFamily.GenericSansSerif,pixels,GraphicsUnit.Pixel);
             if(name.Equals("serif",StringComparison.OrdinalIgnoreCase))return new Font(FontFamily.GenericSerif,pixels,GraphicsUnit.Pixel);
-            var family=families.FirstOrDefault(f=>f.Equals(name,StringComparison.OrdinalIgnoreCase));
-            if(family!=null)return new Font(family,pixels,GraphicsUnit.Pixel);
+            if(!missing.Contains(name)){
+                try {
+                    var face=new Font(name,pixels,GraphicsUnit.Pixel);
+                    if(face.Name.Equals(name,StringComparison.OrdinalIgnoreCase))return face;
+                    face.Dispose();
+                }catch(ArgumentException){}
+                missing.Add(name);
+            }
             if(name.Equals("Fira Code",StringComparison.OrdinalIgnoreCase))
             {
                 try{var f=Embedded(pixels);if(f!=null)return f;}catch(Exception){/* use installed fallback */}

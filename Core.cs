@@ -12,6 +12,7 @@ public partial class Options
     public string ObsidianVault = "";
     public bool ObsidianEnabled = false;
     public bool SpotifyEnabled = true;
+    public bool SpotifyBackground;
     public bool History = false;
     public bool Transparent = false;
     public string Backdrop = "None";
@@ -39,6 +40,20 @@ public partial class Options
 public class Hit
 {
     public double Weight;
+    public int[] Hours;
+    public void Record(long now,int hour,bool adaptive,bool contextual)
+    {
+        if(adaptive){Weight=Value(now)+1;Time=now;}
+        if(!contextual)return;
+        if(Hours==null || Hours.Length!=24)Hours=new int[24];
+        if(Hours[hour]>=256)for(int i=0;i<24;i++)Hours[i]/=2;
+        Hours[hour]++;
+    }
+    public double Context(int hour)
+    {
+        if(Hours==null || Hours.Length!=24)return 0;
+        return Hours[hour]+.3*(Hours[(hour+23)%24]+Hours[(hour+1)%24]);
+    }
     public long Time;
     public double Value(long now)
     {
@@ -49,14 +64,20 @@ public class Entry
 {
     public string Name, Kind, Glyph, Path, Data, Tags, Key = "";
     public Action Run;
-    public bool Running;
+    public bool Running,Indexed,Pinned;
     public Theme Swatch;
     public Entry GuideTarget;
     public string CommandId;
     public bool GuideCopy;
     public string GuideId;
     public ClipItem Clip;
-    string indexedName,searchName,typoName;
+    string indexedName,searchName,typoName,indexedTags,searchTags;
+    internal string SearchTags {
+        get {
+            if(indexedTags!=Tags){indexedTags=Tags;searchTags=Search.Clean(Tags);}
+            return searchTags;
+        }
+    }
     string[] words;
     internal string SearchName {
         get {
@@ -139,29 +160,45 @@ public static class Search
         string[] words=normalized.Contains(" ")?normalized.Split(' '):null;
         string typo=Catalog.TypoQuery(q);
         long now = DateTime.UtcNow.Ticks;
-        var list = source
-                       .Select(e =>
-                               {
-                                   int s = Match(normalized,e.SearchName,spaced,words);
-                                   if (s < 0 && typo!=null && (e.Kind == "Application" || e.Kind == "Command"))
-                                       s = e.TypoScore(typo);
-                                   string alias;
-                                   if (q.Length > 0 && cfg.Aliases.TryGetValue(e.Id, out alias))
-                                       s = Math.Max(s, Score(q, alias));
-                                   if (s < 0 && e.Tags != "")
-                                       s = Math.Min(900, Score(q, e.Tags));
-                                   Hit h;
-                                   if (s >= 0 && usage.TryGetValue(e.Id, out h) && h != null)
-                                   {
-                                       double v = h.Value(now);
-                                       s += (int)(900 * v / (v + 2));
-                                   }
-                                   return new { e, s };
-                               })
-                       .Where(x => x.s >= 0)
-                       .OrderByDescending(x => x.s)
-                       .ThenBy(x => q == "" ? 0 : x.e.Name.Length);
-        return list.Select(x => x.e).ToList();
+        int localHour=DateTime.Now.Hour;
+        var collection=source as ICollection<Entry>;
+        var matches=new List<Ranked>(collection==null?16:Math.Min(1024,collection.Count));
+        bool sorted=true;
+        foreach(var e in source){
+            int score=Match(normalized,e.SearchName,spaced,words);
+            if(score<0 && typo!=null && (e.Kind=="Application" || e.Kind=="Command"))
+                score=e.TypoScore(typo);
+            string alias;
+            if(q.Length!=0 && cfg.Aliases.Count!=0 && cfg.Aliases.TryGetValue(e.Id,out alias))
+                score=Math.Max(score,Match(normalized,Clean(alias),spaced,words));
+            if(score<0 && !String.IsNullOrEmpty(e.Tags))
+                score=Math.Min(900,Match(normalized,e.SearchTags,spaced,words));
+            if(score<0)continue;
+            Hit h;
+            if(usage.Count!=0 && usage.TryGetValue(e.Id,out h) && h!=null){
+                double v=cfg.Ranking?h.Value(now):0;
+                if(cfg.HourRanking && e.Kind=="Application")v+=3*h.Context(localHour);
+                score+=(int)(900*v/(v+2));
+            }
+            var item=new Ranked{Item=e,Score=score,Length=q.Length==0?0:e.Name.Length,Order=matches.Count};
+            if(sorted && matches.Count>0 && item.CompareTo(matches[matches.Count-1])<0)sorted=false;
+            matches.Add(item);
+        }
+        if(!sorted)matches.Sort();
+        var result=new List<Entry>(matches.Count);
+        foreach(var row in matches)result.Add(row.Item);
+        return result;
+    }
+    struct Ranked:IComparable<Ranked>
+    {
+        internal Entry Item;
+        internal int Score,Length,Order;
+        public int CompareTo(Ranked other){
+            int rank=other.Score.CompareTo(Score);
+            if(rank!=0)return rank;
+            int length=Length.CompareTo(other.Length);
+            return length!=0?length:Order.CompareTo(other.Order);
+        }
     }
     public static string Link(string template, string query)
     {
@@ -341,7 +378,10 @@ public static class Catalog
     }
     public static bool SameApp(string name, string process, string title)
     {
-        string n = Label(name).ToLowerInvariant(), p = process.ToLowerInvariant();
+        return MatchesRunning(Label(name).ToLowerInvariant(),process.ToLowerInvariant(),title);
+    }
+    internal static bool MatchesRunning(string n,string p,string title)
+    {
         if (n == "visual studio code")
             return p == "code";
         if (n == "mozilla firefox")
@@ -382,6 +422,11 @@ public class BearReminder
                                   Message = m.Groups[3].Success
                                                 ? m.Groups[3].Value
                                                 : m.Groups[1].Value + unit + " timer finished" };
+    }
+    public string Confirmation(string query)
+    {
+        var match=Regex.Match(query.Trim(),@"^!remind\s+([1-9]\d{0,7})\s*([smhd])(?:\s+(.+))?$",RegexOptions.IgnoreCase);
+        return match.Success && match.Groups[3].Success?Message:"Timer · "+(match.Groups[1].Value+match.Groups[2].Value).ToLowerInvariant();
     }
     public string LocalTime()
     {
@@ -427,5 +472,19 @@ public class ClipItem
             Thumb.Dispose();
         Thumb = null;
         Png = null;
+    }
+}
+
+// Only the foreground launcher may reclaim its own text box. A settings
+// callback may finish after a dialog opens, the launcher hides, or Alt+Tab.
+internal static class LauncherInput
+{
+    internal static bool CanFocus(bool visible,bool enabled,bool capturingKey,bool foreground)
+    {
+        return visible && enabled && !capturingKey && foreground;
+    }
+    internal static bool PreserveCaret(string page,string next,string text,string query)
+    {
+        return page==next && text==query;
     }
 }

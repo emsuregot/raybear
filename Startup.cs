@@ -7,13 +7,14 @@ using System.Linq;
 static class Startup
 {
     static string log;
+    static readonly System.Diagnostics.Stopwatch elapsed=System.Diagnostics.Stopwatch.StartNew();
     static bool reporting;
     internal static void Trace(string message)
     {
         try
         {
             File.AppendAllText(log,
-                               DateTime.Now.ToString("HH:mm:ss.fff") + "  " + message + Environment.NewLine);
+                               DateTime.Now.ToString("HH:mm:ss.fff") + "  +" + elapsed.ElapsedMilliseconds + " ms  " + message + Environment.NewLine);
         }
         catch
         {
@@ -34,8 +35,11 @@ static class Startup
     {
         try
         {
+            elapsed.Restart();
             log = Path.Combine(Path.GetTempPath(), "raybear-startup.log");
+            if(args.Length==1 && args[0].StartsWith("--yasb-",StringComparison.Ordinal))return Launcher.SignalYasb(args[0]);
             if(args.Length>0 && args[0]=="--finish")return Launcher.FinishHelper(args);
+            Native.InitDisplay();
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += (s, e) => Report(e.Exception);
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Report((Exception)e.ExceptionObject);
@@ -52,6 +56,7 @@ static class Startup
                 }
                 if (!acquired)
                 {
+                    if(args.Contains("--hidden"))return 0;
                     using (var signal = EventWaitHandle.OpenExisting("Local\\raybearShowV2"))
                     {
                         signal.Set();
@@ -97,7 +102,6 @@ static class Startup
     }
     static void Run(EventWaitHandle show)
     {
-        Native.SetProcessDPIAware();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         Trace("Creating launcher");

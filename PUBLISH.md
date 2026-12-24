@@ -1,6 +1,10 @@
+## Existing Raybear publisher
+
+For emsuregot/raybear, retain publisher.xml and the existing Actions secret. Skip initial setup. Run build.cmd test on Windows and verify Fast, Standard and Off after a real sign-in. The v1.0.0 maintainer kit can publish from a clean clone. Use the GitHub Actions result to confirm the release.
+
 # Publish Raybear from GitHub
 
-This guide is for the maintainer. Give [INSTALL.md](INSTALL.md) to users. The unconfigured source and preview EXE intentionally have no update server. The first tagged GitHub build embeds your repository name and public verification key. Use that release for distribution.
+This guide is for the maintainer. Give [INSTALL.md](INSTALL.md) to users. A build with blank ReleaseInfo repository and key fields has no update server. The first tagged GitHub build embeds your repository name and public verification key. Use that release for distribution.
 
 ## 1. One-time setup
 

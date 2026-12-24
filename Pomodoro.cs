@@ -52,6 +52,7 @@ partial class Launcher
                       PomoFormat(!pomo.Automatic && (pomo.Rounds+1)%4==0?values[2]:values[1]),delegate{
                     if(pomo.Active || !opt.Pomodoro)return;
                     pomo.Start(pomoTime.ElapsedMilliseconds,values[0],values[1],values[2],auto);
+                    BarEvent("Focus started");
                     ShowPomo();
                     if(opt.Sounds)NotificationSound.Pomodoro(true);
                 },"◷","Pomodoro"));
@@ -94,6 +95,7 @@ partial class Launcher
         int change=pomo.Tick(pomoTime.ElapsedMilliseconds);
         if(change!=0) {
             OpenPomoPeek();
+            BarEvent(pomo.Finished?"Break complete":pomo.Resting?"Break started":"Focus started");
             if(opt.Sounds && (change==1 || change==3))NotificationSound.Pomodoro(change==3);
             UpdatePulse();
         }
@@ -101,11 +103,12 @@ partial class Launcher
     }
     void RefreshPomo()
     {
-        if(IsDisposed || Disposing || !opt.Pomodoro || !peek.Visible(pomoTime.ElapsedMilliseconds) || (!pomo.Active && !pomo.Finished))return;
-        if(activeReminder!=null || playingBar!=null || caffeineBar!=null) {
+        if(IsDisposed || Disposing || !opt.Pomodoro)return;
+        if(confirmation!=null || activeReminder!=null || playingBar!=null || caffeineBar!=null) {
             if(pomoBar!=null)pomoBar.Hide();
             return;
         }
+        if(!peek.Visible(pomoTime.ElapsedMilliseconds) || (!pomo.Active && !pomo.Finished))return;
         if(pomoBar==null) {
             pomoBar=new ReminderPopup(PomoText(),Icon,Theme.Current.EffectiveFont(opt.Font),pomoClick:TogglePomo);
             pomoBar.FormClosed+=delegate {

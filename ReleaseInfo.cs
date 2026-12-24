@@ -1,4 +1,4 @@
 // The release workflow generates these values from the version tag, repository and public key.
 internal static class ReleaseInfo {
-    internal static readonly string Version="0.20.9", Repository="", PublicKey="";
+    internal static readonly string Version="1.0.0", Repository="emsuregot/raybear", PublicKey="<RSAKeyValue><Modulus>tU+pAHGmtKljyDcTyTJjB2WO0OQxRd8ayMyXfqaMYj2aGQzbYTZEJWwTGLgbUPWkH6j/vyLHRvk0sMGhN/aiWOH0LAtQ/IaoabUjki0882zuM4aH+S7qPsIxEW7a6kud5VoczvGHepPqfFk28LNV82CC1dt6cNhs6oWYiEapLCQoi40d0KTP8i0JC85A7kEMge5l7TFV+9LUurXFynS4Bm/KGS344WLCz1Bz0o6JV3X739lVd/Scp01yCAUZVdhB5Hqw6nRaqxJ73x1XcPxcpVivxKr+7ZAXTEwPTp8ZeAowcZho7G9ONF8Bl5yYsghWCVMyfNeK4W4Zg/3+SYHrxWJkrI7bpqwRZI3kDYMAGim4wp+tnPNbaJHqsricIrbqHFoHF/up4TjqnoYAY7SLiHbKW4ybnLD//VEhK+2FI6bYXEZK9yofpBfnAJzf1QInjJk65YcEewv7gFuBPeWKDjaSyp2x9wU04CSlqC1sZLvIcy34Ov7HGtDX0NJyAV51</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>";
 }

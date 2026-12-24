@@ -137,7 +137,7 @@ internal static partial class GoogleCalendar
         account.Refresh=Authorize(account.ClientId,false,cancel,grant=>Token(account,grant,"refresh_token",Post));
         account.Enabled=true;
     }
-    internal static string Authorize(string clientId,bool music,CancellationToken cancel,Func<string,string> exchange)
+    internal static string Authorize(string clientId,bool music,CancellationToken cancel,Func<string,string> exchange,bool playback=false)
     {
         string verifier=Nonce(),state=Nonce(),challenge;
         using(var hash=SHA256.Create()) challenge=Base64(hash.ComputeHash(Encoding.ASCII.GetBytes(verifier)));
@@ -149,7 +149,7 @@ internal static partial class GoogleCalendar
         try
         {
             string url=(music?"https://accounts.spotify.com/authorize":"https://accounts.google.com/o/oauth2/v2/auth")+"?response_type=code&client_id="+Enc(clientId)
-                +"&redirect_uri="+Enc(redirect)+(music?"":"&scope="+Enc(Scope)+"&access_type=offline&prompt=consent")+"&state="+state
+                +"&redirect_uri="+Enc(redirect)+(music?(playback?"&scope=user-modify-playback-state":""):"&scope="+Enc(Scope)+"&access_type=offline&prompt=consent")+"&state="+state
                 +"&code_challenge_method=S256&code_challenge="+challenge;
             Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
             var clock=Stopwatch.StartNew();
