@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Raybear
+Comment=Search applications and manage focus timers
+Exec=/usr/bin/raybear
+Icon=raybear
+Terminal=false
+Categories=Utility;
+Keywords=Launcher;Search;Pomodoro;Reminder;
+StartupNotify=false
