@@ -1,4 +1,6 @@
-# raybear 1.0.0 for Windows
+See DICTIONARY.md for the inline :dict command and Windows build steps.
+
+# raybear 1.1.0 for Windows
 
 A minimal Windows app launcher with optional commands and integrations. For the source package, run `build.cmd test` on Windows before starting Raybear. The Windows package includes the executable. See [sharing and release instructions](SHARING.md).
 
@@ -391,7 +393,7 @@ The default font is bundled Fira Code. Windows supplies system icons. Actual app
 
 - Type part of an app name. The index includes Start Menu and desktop shortcuts and supported AppsFolder entries. Try raybear:refresh after installing an app.
 - Enter (75+25)*1.18 or 15%*750 and press Enter to copy the answer. Arithmetic supports +, -, *, /, ^, parentheses and postfix percent.
-- Try :yt radiohead live, :g assam, :gh raybear, :dict vivid, :syn vivid or :g music. Press Enter to open a search in your default browser. The selected website receives the search terms. The play prefix opens Spotify search.
+- Try :yt radiohead live, :g assam, :gh raybear, :syn vivid or :g music. Press Enter to open a search in your default browser. The selected website receives the search terms. The play prefix opens Spotify search.
 - Open files:search to filter local names under Desktop, Documents and Downloads. It scans four levels deep, up to 3,000 files per folder. files:recent and files:downloads show up to 400 items. Downloads assumes the standard user folder.
 - Use screenshot:area for Windows snipping. Pick Color freezes the visible desktop until you click a pixel to copy its HEX value or press Esc. Color History lasts until quit.
 - Open symbols:emoji for common symbols, or enter U+1F680 there. symbols:windows opens the Windows picker. For paste actions, open the launcher by hotkey from the target field. If focus changes, paste manually.

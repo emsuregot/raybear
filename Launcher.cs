@@ -504,6 +504,8 @@ partial class Launcher : Form
         hint.Text = page;
         hint.Visible = input.TextLength == 0;
         string q = input.Text.Trim();
+        dictionaryOpen = false;
+        if (source == root && BeginDictionary(q)) return;
         bool wasCollapsed=art.VisibleRows==0;
         bool collapsed=source==root && opt.Compact && input.TextLength==0 && !expanded;
         if(!collapsed && source==root)EnsureUsage();
@@ -635,6 +637,7 @@ partial class Launcher : Form
     protected override bool ProcessCmdKey(ref Message m, Keys k)
     {
         Keys c = k & Keys.KeyCode;
+        if(dictionaryOpen && DictionaryKey(k)) return true;
         if(page==WidgetsPage && binding==null && (k==(Keys.Control|Keys.Up) || k==(Keys.Control|Keys.Down))){
             if(Current==null || input.TextLength!=0){Notice("Clear the filter to move widgets",false);return true;}
             string name=Current.Name;
@@ -776,10 +779,12 @@ partial class Launcher : Form
     }
     void Wheel(object s, MouseEventArgs e)
     {
+        if(dictionaryOpen){MoveSense(-Math.Sign(e.Delta));return;}
         if(previewItem==null)SelectRow(selected - Math.Sign(e.Delta) * 3);
     }
     protected override void OnMouseDown(MouseEventArgs e)
     {
+        if(dictionaryOpen){input.Focus();return;}
         if(previewItem!=null){ClosePreview();SelectRow(selected);return;}
         int y = (int)(e.Y / scale), x = (int)(e.X / scale);
         input.Focus();
@@ -815,7 +820,8 @@ partial class Launcher : Form
         art.Draw(e.Graphics, shown, selected, offset,
                  previewItem!=null?"Esc  close preview    Enter  open":status != "" ? status : page==GuidePage ? (Current!=null && Current.GuideCopy?"Enter  copy label":"Enter  select   Ctrl+D  hide/show") : (page == "search apps" ? "" : page == "themes   /   choose a palette" ? "Enter  apply     Esc  back" : page),
                  Current != null && (root.Contains(Current) || Current.GuideTarget!=null) && binding == null);
-        if(previewItem!=null)PaintPreview(e.Graphics);
+        if(dictionaryOpen) PaintDictionary(e.Graphics);
+        else if(previewItem!=null)PaintPreview(e.Graphics);
         if (!painted)
         {
             painted = true;

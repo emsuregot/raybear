@@ -90,7 +90,7 @@ partial class Launcher
     void ResizePanel()
     {
         art.VisibleRows =
-            previewItem!=null?11:Metrics.Rows(opt.Compact, source == root && input.TextLength == 0 && !expanded, shown.Count);
+            dictionaryOpen?8:previewItem!=null?11:Metrics.Rows(opt.Compact, source == root && input.TextLength == 0 && !expanded, shown.Count);
         int height = Px(art.PanelHeight);
         if (ClientSize.Height == height)
             return;

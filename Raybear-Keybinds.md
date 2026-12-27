@@ -165,7 +165,7 @@ This reference shows the defaults. The in-app guide also lists configured web se
 | `:g search term` | Google search |
 | `:yt search term` | YouTube search |
 | `:gh search term` | GitHub search |
-| `:dict search term` | Dictionary search |
+| `:dict search term` | Inline meaning · ↑ ↓ browse · Ctrl+C copy |
 | `:syn search term` | Synonyms search |
 
 ### Windows

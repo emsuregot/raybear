@@ -67,7 +67,7 @@ partial class Launcher
     }
     async void RefreshIndex(bool keepCurrent=false){
         if(building!=null)building.Cancel();
-        if(queryJob!=null)queryJob.Cancel();
+        if(!dictionaryOpen && queryJob!=null)queryJob.Cancel();
         if(!keepCurrent || !opt.IndexOn())localIndex=new SearchIndex();
         if(!opt.IndexOn()){indexStatus="No sources enabled";return;}
         var snapshot=new Options{IndexFiles=opt.IndexFiles,IndexText=opt.IndexText,RecentDocs=opt.RecentDocs,
