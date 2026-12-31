@@ -477,7 +477,7 @@ partial class Launcher : Form
         var name = page;
         var q = input.Text;
         var i = selected;
-        back.Push(() => SetPage(name==SmartPage ? SmartRows() : name == LinkPage ? LinkRows() : name == UpdatesPage ? UpdateRows() : name == FeaturesPage ? FeatureRows() : name == GuidePage ? GuideRows() : name == ExtensionsPage ? ExtensionRows() : name == CalendarPage ? CalendarRows() : name == "Spotify" ? MusicRows() : name == "Obsidian" ? VaultRows() : before, name, q, i));
+        back.Push(() => SetPage(name==AliasPage ? AliasRows() : name==SmartPage ? SmartRows() : name == LinkPage ? LinkRows() : name == UpdatesPage ? UpdateRows() : name == FeaturesPage ? FeatureRows() : name == GuidePage ? GuideRows() : name == ExtensionsPage ? ExtensionRows() : name == CalendarPage ? CalendarRows() : name == "Spotify" ? MusicRows() : name == "Obsidian" ? VaultRows() : before, name, q, i));
         SetPage(entries, title, "", 0);
     }
     void GoBack()
@@ -494,6 +494,7 @@ partial class Launcher : Form
         StopQuery();ClosePreview();
         if(input.TextLength==0 && source!=root)Cue = page;
         string q = input.Text.Trim();
+        if(source==root)q=opt.ExpandAlias(q);
         dictionaryOpen = false;
         if (source == root && BeginDictionary(q)) return;
         bool wasCollapsed=art.VisibleRows==0;
@@ -506,6 +507,11 @@ partial class Launcher : Form
             foreach(var hit in shown)hit.Pinned=opt.Pins.Contains(hit.Id);
             if(opt.Pins.Count>0)shown=shown.OrderBy(e=>e.Pinned?opt.Pins.IndexOf(e.Id):int.MaxValue).ToList();
             Special(q);
+            if(q.Length>0 && opt.Aliases.Count>0 && !q.StartsWith(opt.Prefix,StringComparison.Ordinal)){
+                int index=shown.FindIndex(e=>opt.Aliases.ContainsKey(e.Id) &&
+                    Options.Names(opt.Aliases[e.Id]).Contains(q,StringComparer.OrdinalIgnoreCase));
+                if(index>0){var hit=shown[index];shown.RemoveAt(index);shown.Insert(0,hit);}
+            }
         }
         if (page == "search symbols")
             AddCodepoint(q);
@@ -582,6 +588,9 @@ partial class Launcher : Form
                                                },
                                                "↵"),
                                      new Entry("Copy", () => CopyEntry(e), "⧉") };
+        bool route;
+        string aliasId=AliasId(e,out route);
+        if(aliasId!=null)list.Add(new Entry("Edit aliases",delegate{GoBack();EditAliases(aliasId,route,route?opt.Display(aliasId):e.Name);},"◇","Ctrl+Shift+A"));
         if(CanPin(e))list.Add(new Entry(opt.Pins.Contains(e.Id)?"Unpin result":"Pin result",delegate{GoBack();TogglePin(e);},"★","Ctrl+P"));
         if(CanPreview(e)){
             var previousRows=shown;
@@ -716,7 +725,7 @@ partial class Launcher : Form
         case Keys.Tab:
             if (source != root || (opt.Minimal && !opt.AIEnabled))
                 return true;
-            Ask(ChatText.Draft(opt.ParseCommand(input.Text) ?? input.Text), false);
+            Ask(ChatText.Draft(opt.ParseCommand(opt.ExpandAlias(input.Text)) ?? input.Text), false);
             return true;
         case Keys.Control | Keys.D:
             if(page!=GuidePage)break;
@@ -743,6 +752,12 @@ partial class Launcher : Form
             break;
         case Keys.Control | Keys.K:
             Actions();
+            return true;
+        case Keys.Control | Keys.Shift | Keys.A:
+            bool route;
+            string aliasId=AliasId(Current,out route);
+            if(aliasId==null)ShowAliases();
+            else EditAliases(aliasId,route,route?opt.Display(aliasId):Current.Name);
             return true;
         case Keys.Control | Keys.B:
             BeginBind(Current);
@@ -831,7 +846,7 @@ partial class Launcher : Form
 
         art.DeferIcons=true;
         art.Draw(e.Graphics, shown, selected, offset,
-                 previewItem!=null?"Esc  close preview    Enter  open":status != "" ? status : page==GuidePage ? (Current!=null && Current.GuideCopy?"Enter  copy label":"Enter  select   Ctrl+D  hide/show") : (page == "search apps" ? "" : page == "themes   /   choose a palette" ? "Enter  apply     Esc  back" : page),
+                 previewItem!=null?"Esc  close preview    Enter  open":status != "" ? status : page==GuidePage ? (Current!=null && Current.GuideCopy?"Enter  copy label":"Ctrl+Shift+A  aliases   Ctrl+D  hide/show") : (page == "search apps" ? "" : page == "themes   /   choose a palette" ? "Enter  apply     Esc  back" : page),
                  Current != null && (root.Contains(Current) || Current.GuideTarget!=null) && binding == null);
         LoadVisibleIcons();
         if(dictionaryOpen) PaintDictionary(e.Graphics);

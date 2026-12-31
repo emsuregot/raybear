@@ -16,6 +16,9 @@ partial class Launcher
     Entry PrefixRow(string prefix)
     {
         return new Entry(prefix+"todo   ·   "+prefix+"note   ·   "+prefix+"remind",delegate{
+            if(prefix==":" && opt.CommandAliases.Values.SelectMany(Options.Names).Any(x=>opt.IsRoute(":"+x))){
+                Notice("This prefix conflicts with a web alias");return;
+            }
             string old=opt.Prefix;
             opt.Prefix=prefix;
             if(!Save(config,opt)){opt.Prefix=old;return;}

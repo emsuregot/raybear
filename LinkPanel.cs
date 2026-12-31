@@ -62,6 +62,7 @@ partial class Launcher
     }
     bool CommitLink(Quicklink before,Quicklink after){
         if(after!=null){
+            if(opt.RouteFor(after.Name)!=null){Notice("Name used by a command alias");return false;}
             if(after.Error()!=null){Notice(after.Error());return false;}
             if(opt.Quicklinks.Any(x=>x!=before&&x.Id==after.Id)){Notice("Name already used · edit in Quicklinks");return false;}
         }
@@ -97,7 +98,7 @@ partial class Launcher
                 f.ButtonAt("Cancel",286,348,120,()=>f.Close());
                 f.AcceptButton=f.ButtonAt("Save",425,348,122,delegate{
                     var link=new Quicklink{Name=name.Text.Trim(),Url=url.Text.Trim(),Search=search.Text.Trim(),Icon=icon.Text.Trim()};
-                    string err=link.Error();
+                    string err=opt.RouteFor(link.Name)!=null?"Name used by a command alias":link.Error();
                     if(err!=null){info.Text=err;return;}
                     if(opt.Quicklinks.Any(x=>x!=old&&x.Id==link.Id)){info.Text="This name is taken.";return;}
                     pending=link;f.Close();

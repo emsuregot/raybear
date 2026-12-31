@@ -150,6 +150,7 @@ Launcher|Ctrl+Tab|Switch windows
 Launcher|Ctrl+Enter|Launch a fresh app instance
 Launcher|Ctrl+K|Actions for the selected result
 Launcher|Right-click|Show result actions
+Launcher|Ctrl+Shift+A|Edit aliases for the selected app or command
 Launcher|Ctrl+B|Assign a global hotkey
 Launcher|Ctrl+C|Copy selected text or result
 Launcher|Ctrl+X|Installed-app settings for an app
@@ -274,6 +275,8 @@ Spotify|Remove connection|Disconnect and disable Spotify";
         foreach(var item in rows){
             if(item.IsShortcut)continue;
             item.Id=item.Command;
+            if(options.IsRoute(item.Id) && item.Group!="Quicklinks")
+                item.Alias=String.Join(", ",Options.Names(options.AliasText(item.Id,true)).Select(n=>options.Prefix+n));
             item.Command=options.Display(item.Command);
             item.Example=options.Display(item.Example);
             item.Help=item.Help.Replace("!agenda",options.Prefix+"agenda");

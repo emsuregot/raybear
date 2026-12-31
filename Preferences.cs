@@ -23,6 +23,7 @@ public partial class Options
     }
     public void Normalize(){
         NormalizeSearch();
+        if(CommandAliases==null)CommandAliases=new Dictionary<string,string>();
         foreach(var map in new[]{Shortcuts,Aliases}){
             if(map==null)continue;
             foreach(var id in map.Keys.Where(x=>x.StartsWith("bar:")).ToList()){
@@ -86,7 +87,7 @@ public partial class Options
         if(e.Kind!="Command")return true;
         if(Hidden.Contains(e.CommandId==null?e.Name:e.CommandId.Split(new[]{"  ·  "},StringSplitOptions.None)[0]))return false;
         if(Minimal && Group(e.Id)=="Raybear" && !Pins.Contains(e.Id))
-            return query.Length>=3 && (e.Name.StartsWith(query,StringComparison.OrdinalIgnoreCase) ||
+            return (Aliases.ContainsKey(e.Id) && Names(Aliases[e.Id]).Contains(query,StringComparer.OrdinalIgnoreCase)) || query.Length>=3 && (e.Name.StartsWith(query,StringComparison.OrdinalIgnoreCase) ||
                 (e.Name=="raybear:settings" && "settings".StartsWith(query,StringComparison.OrdinalIgnoreCase)) ||
                 (e.Name=="raybear:extensions" && "extensions".StartsWith(query,StringComparison.OrdinalIgnoreCase)));
         return Available(e);

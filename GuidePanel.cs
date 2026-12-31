@@ -20,7 +20,7 @@ partial class Launcher
     }
     List<Entry> GuideRows()
     {
-        return Keybinds.Build(root,opt,shortcut,bound.ContainsKey(2)).Select(item=>{
+        var rows=Keybinds.Build(root,opt,shortcut,bound.ContainsKey(2)).Select(item=>{
             string text=item.Example==""?item.Command:item.Example;
             string tags=item.Group+" "+item.Key+" "+item.Command+" "+(item.Target==null?"":item.Target.Tags)+
                 (item.IsShortcut?" shortcut hotkey":" command");
@@ -49,5 +49,7 @@ partial class Launcher
             },item.IsShortcut?"\uE765":"\uE756",item.Group,tags)
                 {Data=text,GuideId=id,GuideTarget=off?null:item.Target,Key=item.Key,GuideCopy=item.IsShortcut};
         }).ToList();
+        rows.Insert(0,new Entry("Manage aliases   ·   apps and commands",ShowAliases,"◇","Raybear","shortcuts"));
+        return rows;
     }
 }

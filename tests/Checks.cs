@@ -257,6 +257,38 @@ class Checks
         var cfg=new JavaScriptSerializer().Deserialize<Options>("{\"ExtensionsEnabled\":false}");
         Check(!cfg.ExtensionsEnabled && !cfg.ObsidianEnabled && cfg.SpotifyEnabled,"upgrade respects global off");
     }
+    static void AliasChecks()
+    {
+        var o=Options.Fresh();o.Prefix=".";
+        var app=new Entry("Obsidian",null,"","Application"){Path="Obsidian.exe"};
+        var other=new Entry("Notepad",null,"","Application");
+        var catalog=new[]{other,app};
+        o.Shortcuts[app.Id]="Alt+O";
+        Check(o.UpdateAliases(app.Id,false,"notes, hestia, write",catalog)==null,"save app aliases");
+        foreach(var q in new[]{"NOTES","hestia","write"})
+            Check(Search.Rank(catalog,q,new Dictionary<string,Hit>(),o).First()==app,"app alias "+q);
+        Check(o.UpdateAliases(other.Id,false,"Notes",catalog)!=null,"app conflict");
+        Check(o.UpdateAliases(app.Id,false,"note, NOTE",catalog)!=null,"alias duplicate");
+        Check(o.UpdateAliases(app.Id,false,"Notepad",catalog)!=null,"app name reserved");
+        Check(o.UpdateAliases("!find",true,"f, lookup",catalog)==null,"set command aliases");
+        Check(o.UpdateAliases("!note",true,"F",catalog)!=null,"route conflict");
+        Check(o.UpdateAliases("!note",true,"sync",catalog)!=null,"built-in conflict");
+        Check(o.UpdateAliases("!note",true,".n",catalog)!=null,"prefix rejected");
+        o.Quicklinks.Add(new Quicklink{Name="site",Url="https://example.org"});
+        Check(o.UpdateAliases("!note",true,"site",catalog)!=null,"quicklink conflict");
+        Check(o.ExpandAlias(".F Physics  101")==".find Physics  101","case and spacing");
+        Check(o.ExpandAlias(".fox")==".fox" && o.ExpandAlias("f")=="f","whole verbs only");
+        o.Hidden.Add("!find");
+        Check(o.HiddenQuery(o.ExpandAlias(".lookup x")),"hidden alias stays hidden");
+        Check(o.UpdateAliases(":dict",true,"meaning",catalog)==null && o.ExpandAlias(".meaning hello")==":dict hello","dictionary alias");
+        var json=new JavaScriptSerializer();
+        o=json.Deserialize<Options>(json.Serialize(o));o.Normalize();o.Prefix="rb:";
+        Check(o.ExpandAlias("rb:f a")=="rb:find a" && o.ExpandAlias(".f a")==".f a","reload and prefix switch");
+        Check(o.Shortcuts[app.Id]=="Alt+O" && o.Aliases[app.Id]=="notes, hestia, write","shortcut preserved");
+        Check(Keybinds.Build(catalog,o,"Alt+Space",false).Any(r=>r.Id=="!find" && r.Label.Contains("rb:f")),"guide displays aliases");
+        Check(o.UpdateAliases("!find",true,"",catalog)==null && o.ExpandAlias("rb:f a")=="rb:f a","remove route");
+        Check(o.UpdateAliases(app.Id,false,"",catalog)==null && !o.Aliases.ContainsKey(app.Id),"remove app aliases");
+    }
     static void GuideChecks()
     {
         bool fired=false;
@@ -1059,6 +1091,7 @@ class Checks
         ReleaseTests();
         CalendarChecks();
         PreferencesTests();
+        AliasChecks();
         GuideChecks();
         ExtensionTests();
         Console.WriteLine(count + " checks passed");

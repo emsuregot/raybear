@@ -4,7 +4,7 @@ RequestExecutionLevel user
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
 !ifndef VERSION
-!define VERSION "1.2.0"
+!define VERSION "1.2.1"
 !endif
 !define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\Raybear"
 Name "Raybear"

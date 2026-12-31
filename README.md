@@ -1,6 +1,14 @@
 See DICTIONARY.md for the inline :dict command and Windows build steps.
 
-# Raybear 1.2.0 for Windows
+# Raybear 1.2.1 for Windows
+
+## Aliases
+
+Open Raybear and type **aliases**, or go to **Settings → Keybinds → Manage aliases**. Search for an application or command and press Enter. You can also select an app in the launcher and press **Ctrl+Shift+A** or use **Ctrl+K → Edit aliases**.
+
+- Choose the Obsidian application and save `notes, hestia, write`. Type any of those names and press Enter to launch it.
+- Choose the Obsidian find command and save `f, lookup`. With the dot prefix, `.f physics` searches the vault. With the default exclamation mark, use `!f physics`. Enable Obsidian and select your vault first.
+- Enter command aliases without their prefix. Use **Clear → Save** to remove them. Escape cancels. Aliases are local to this Windows account and leave global hotkeys unchanged.
 
 For a normal installation, download **Raybear-Setup.exe** from the 1.2.0 or newer release. Quit the tray app before upgrading. The portable ZIP remains available. See [INSTALL.md](INSTALL.md).
 

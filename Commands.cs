@@ -247,6 +247,7 @@ partial class Launcher
                 }
         }
         if(opt.Shortcuts.Count>0 || page==GuidePage)BindKeys();
+        if(Visible && page==AliasPage){source=AliasRows();Filter();}
         if (Visible)
             RefreshRunning();
         if(Visible && source==root && previewItem==null && binding==null){
@@ -407,6 +408,9 @@ partial class Launcher
     }
     void Special(string q)
     {
+        if(q.Equals("aliases",StringComparison.OrdinalIgnoreCase)){
+            shown.Clear();shown.Add(new Entry("Manage aliases",ShowAliases,"◇"));return;
+        }
         if (q.Equals("keybinds",StringComparison.OrdinalIgnoreCase))
         {
             shown.Clear();
@@ -532,6 +536,7 @@ partial class Launcher
                           "\uE8BD"),
                 new Entry("Compact mode · " + (opt.Compact ? "on" : "off"), Compact, "\uE740"),
                 new Entry("Extensions", Extensions, "\uE74C"),
+                new Entry("Aliases", ShowAliases, "◇", "Settings", "commands apps shortcuts"),
                 new Entry("Keybinds", ShowKeybinds, "\uE765"),
                 new Entry("Themes", PickTheme, "\uE790"),
                 new Entry("Transparency and wallpaper blur", AppearanceSettings, "\uE790"),

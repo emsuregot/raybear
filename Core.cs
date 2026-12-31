@@ -169,7 +169,10 @@ public static class Search
                 score=e.TypoScore(typo);
             string alias;
             if(q.Length!=0 && cfg.Aliases.Count!=0 && cfg.Aliases.TryGetValue(e.Id,out alias))
-                score=Math.Max(score,Match(normalized,Clean(alias),spaced,words));
+                foreach(var name in Options.Names(alias)){
+                    string token=Clean(name).Trim();
+                    score=Math.Max(score,token==normalized && token!=""?7000:Match(normalized,token,spaced,words));
+                }
             if(score<0 && !String.IsNullOrEmpty(e.Tags))
                 score=Math.Min(900,Match(normalized,e.SearchTags,spaced,words));
             if(score<0)continue;
