@@ -315,7 +315,6 @@ partial class Launcher
     {
         if(confirmation!=null)confirmation.Close();
         if(pomoBar!=null)pomoBar.Hide();
-        BarEvent("Reminder · "+due.Count+" due");
         string message = string.Join(Environment.NewLine, due.Select(r => r.Message));
         CloseCaffeineBar();
         if (playingBar!=null) playingBar.Close();
@@ -532,7 +531,7 @@ class ReminderPopup : Form
     void Animate()
     {
         double t = Math.Min(1, clock.Elapsed.TotalMilliseconds / (leaving ? 140 : 260));
-        double progress = BarLayout.Reveal(t,leaving)*(leaving?exitFrom:1);
+        double progress = PopupLayout.Reveal(t,leaving)*(leaving?exitFrom:1);
         if (t >= 1) {
             motion.Stop();
             if (leaving) { Close(); return; }

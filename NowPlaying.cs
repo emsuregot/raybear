@@ -133,7 +133,7 @@ internal sealed class MediaReader
                     using(var g=Graphics.FromImage(tile)){
                         g.Clear(Color.FromArgb(16,16,16));
                         g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                        g.DrawImage(image,BarLayout.FitCover(image.Width,image.Height,side));
+                        g.DrawImage(image,PopupLayout.FitCover(image.Width,image.Height,side));
                     }
                     return tile;
                 }catch{tile.Dispose();throw;}

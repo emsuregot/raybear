@@ -411,26 +411,5 @@ Enable Pomodoro in Features. Replace `!` with your command prefix.
 
 
 
-## Desktop bar commands
 
-Inside Desktop bar → Widgets, press Enter to hide or show the selected widget. Clear the filter, then use Ctrl+Up or Ctrl+Down on a right-side widget to move it left or right. Task icons minimize the active window, restore a minimized window or focus a background window.
-
-The factory prefix is !. Existing quicklinks with the same names take precedence.
-
-| Command | Action |
-|---|---|
-| .bar | Open bar settings |
-| .bar show / .bar hide | Enable or disable the bar |
-| .bar edit / .bar reload | Edit independent CSS or reapply bar settings |
-| .control | Open the Control Center dropdown. Select More for launcher actions |
-| Alt+M or Ctrl+Alt+M | Toggle default microphone while the bar is enabled, unless reassigned or disabled |
-| .mic | Toggle the default microphone |
-| .volume 50 | Set playback volume. A positive value unmutes speakers |
-| .brightness 70 | Set brightness on WMI-compatible built-in displays |
-| .music | Current media controls |
-| .notifications | Recent Raybear bar events |
-| .workspace add study | Create a group, then add installed applications |
-| .workspace study | Review the group before choosing Open all |
-| .workspace | Manage groups or switch windows |
-
-Workspaces store up to twelve launcher app IDs per group. They do not save window positions, tabs or documents. Removing a group leaves its apps installed. To recover from a display issue, quit the tray app, run raybear.exe --no-bar and disable Desktop bar before your next launch.
+See [HESTIA.md](HESTIA.md) for the expanded vault commands.

@@ -31,7 +31,6 @@ partial class Launcher
         if(!opt.NowPlaying || !opt.On("Media")) StopPlayingBar();
         if(!opt.Pomodoro && (pomo.Active || pomo.Finished))StopPomo();
         if(!opt.On("Tools") && awake) ChangeCaffeine(false,0);
-        if(opt.DesktopBar)QueueBarReload();
         UpdatePulse();BindKeys();
         SetPage(FeatureRows(),FeaturesPage,input.Text,selected);
     }

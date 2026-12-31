@@ -176,7 +176,10 @@ partial class Launcher
                       .OrderBy(f => Path.GetFileName(f))
                       .ToList();
             var items=Catalog.Unique(raw).Select(f=>FileItem(f,"Application")).ToList();
-            foreach(var app in items)app.Name=Catalog.Label(app.Name);
+            foreach(var app in items){
+                app.Name=Catalog.Label(app.Name);
+                app.WarmSearch();
+            }
             var lookup=items.ToDictionary(e=>e.Name,StringComparer.OrdinalIgnoreCase);
             var duplicates=raw.Select(path=>new {path,destination=lookup[Catalog.Label(Path.GetFileNameWithoutExtension(path))].Path})
                 .Where(pair=>pair.destination!=pair.path).ToList();
@@ -325,14 +328,8 @@ partial class Launcher
         Add("raybear:quicklinks","↗",LinkMenu,"manage shortcuts websites");
         Add("raybear:updates","↻",Updates,"check automatic updates");
         Add("keybinds", "\uE765", ShowKeybinds, "keyboard shortcuts commands help");
-        Add("bar:toggle","▤",()=>SetBar(!opt.DesktopBar),"show hide desktop bar");
-        Add("bar:settings","▤",BarMenu,"appearance widgets");
-        Add("bar:workspace","▦",Workspaces,"app groups");
-        Add("bar:control","☷",ControlsMenu,"control center");
-        Add("bar:mic","●",delegate{Hide();AudioAction(true,null);},"mute microphone");
-        Add("bar:notifications","◷",BarHistory,"recent notifications");
-        Add("bar:wallpaper","▧",()=>Start("ms-settings:personalization-background"),"background");
-        Add("bar:pomodoro","◷",delegate{if(opt.Pomodoro)CommandDraft(opt.Prefix+"pomo");else Features();},"focus");
+        Add("sys:mic","●",delegate{ToggleMic();},"mute microphone");
+        Add("sys:wallpaper","▧",()=>Start("ms-settings:personalization-background"),"background");
         Add("raybear:settings", "\uE713", Settings, "preferences");
         Add("windows:switch", "\uE7F4", Switcher, "window switching alt tab");
         Add("windows:procs", "\uE9D9", Processes, "processes task manager");
@@ -419,16 +416,18 @@ partial class Launcher
         if(q.Equals("settings",StringComparison.OrdinalIgnoreCase)||q.Equals("raybear:settings",StringComparison.OrdinalIgnoreCase)){
             shown.Clear();shown.Add(root.First(e=>e.Id=="raybear:settings" && e.Kind=="Command"));return;
         }
+        string cmd=opt.ParseCommand(q);
+        // Never send vault searches or draft text to a matching web quicklink.
+        if(VaultOn && !opt.HiddenQuery(q) && VaultQuery(cmd))return;
         if(LinkQuery(q))return;
         if(opt.HiddenQuery(q))return;
-        string cmd=opt.ParseCommand(q);
         if(cmd==null && q.StartsWith("!"))return;
         if(cmd!=null){
             if((!opt.Minimal || CalendarOn) && (ScheduleQuery(cmd)||CalendarQuery(cmd)))return;
-            if((!opt.Minimal || VaultOn) && VaultQuery(cmd))return;
+            if(!VaultOn && VaultQuery(cmd))return;
             if((!opt.Minimal || MusicOn) && MusicQuery(cmd))return;
             if((!opt.Minimal || opt.AIEnabled) && AIQuery(cmd))return;
-            if(BarQuery(cmd))return;
+            if(cmd=="!mic" && opt.On("System")){shown.Clear();shown.Add(new Entry("Toggle microphone",ToggleMic));return;}
             if(opt.Pomodoro && PomoQuery(cmd))return;
             if(opt.On("Tools") && CaffeineQuery(cmd))return;
             if(opt.On("Reminders") && ReminderQuery(cmd))return;
@@ -523,7 +522,8 @@ partial class Launcher
         Push(
             new List<Entry> {
                 new Entry("Command prefix  ·  "+opt.Prefix,PrefixMenu,"⌨","Settings","change prefix"),
-                new Entry("Desktop bar · "+(opt.DesktopBar?"on":"off"),BarMenu,"▤","Settings","widgets yasb taskbar"),
+                new Entry("Low CPU · "+(opt.LowCpu?"on":"off"),delegate{opt.LowCpu=!opt.LowCpu;if(!Save(config,opt))opt.LowCpu=!opt.LowCpu;GoBack();Settings();}),
+                new Entry("YASB integration",YasbMenu,"▤","Settings"),
                 new Entry("Quicklinks",LinkMenu,"↗","Settings","websites links"),
                 new Entry("Updates",Updates,"↻","Settings","automatic updates"),
                 new Entry("Smart search",SmartMenu,"⌕","Settings","bookmarks pins previews files recent ranking"),

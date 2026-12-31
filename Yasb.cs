@@ -48,13 +48,23 @@ partial class Launcher
     {
         if(IsDisposed || Disposing || !opt.YasbEnabled)return;
         if(action=="open"){Open(false);return;}
-        if(action=="media" && !opt.On("Media"))return;
-        var point=Cursor.Position;
-        var screen=Screen.FromPoint(point);
-        int bottom=screen.WorkingArea.Top;
-        if(bottom<=screen.Bounds.Top)bottom=point.Y+12;
-        if(drop!=null && drop.Music==(action=="media")){drop.Close();return;}
-        OpenDrop(action=="media",new Rectangle(point.X-1,bottom-1,1,1));
+        Open(false);
+        if(action=="control") {Features();return;}
+        if(opt.On("Media"))Push(root.Where(e=>opt.Group(e.Id)=="Media").ToList(),"Media");
+    }
+    void ToggleMic(){
+        try{Notice(EndpointAudio.Change(true,null));}catch(Exception){Notice("Microphone unavailable");}
+    }
+    void YasbMenu(){
+        Push(new List<Entry>{
+            new Entry(opt.YasbEnabled?"Disconnect YASB":"Connect running YASB",delegate{
+                opt.YasbEnabled=!opt.YasbEnabled;
+                if(!Save(config,opt))opt.YasbEnabled=!opt.YasbEnabled;
+                BindYasb();GoBack();
+            }),
+            new Entry("Add Raybear button to YASB",()=>ConfigureYasb(false)),
+            new Entry("Remove Raybear button from YASB",()=>ConfigureYasb(true))
+        },"YASB");
     }
     void ConfigureYasb(bool remove)
     {

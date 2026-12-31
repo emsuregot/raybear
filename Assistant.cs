@@ -255,7 +255,6 @@ partial class Launcher
         if (chat == null || chat.IsDisposed)
         {
             chat = new ChatPanel(opt, Icon, ConfigureAI, ToggleAI);
-            chat.ReplyReady=delegate{BarEvent("AI reply ready");};
             chat.FormClosed += delegate
             {
                 chat = null;
@@ -616,13 +615,13 @@ class ChatPanel : Form
         }
         if (opening)
         {
-            double k = Effects ? BarLayout.Reveal(t / 185,false) : 1;
+            double k = Effects ? PopupLayout.Reveal(t / 185,false) : 1;
             Opacity = WindowAppearance.Alpha(opt) * k;
             Top = startTop + (int)Math.Round((1-k)*Px(10));
             opening = k < 1;
         }
         double focus = art.Focused ? 1 : 0;
-        art.Focus = Effects ? art.Focus + (focus - art.Focus)*BarLayout.FocusBlend(t-lastFrame) : focus;
+        art.Focus = Effects ? art.Focus + (focus - art.Focus)*PopupLayout.FocusBlend(t-lastFrame) : focus;
         lastFrame=t;
         if(Math.Abs(art.Focus-focus)<.01)art.Focus=focus;
         if (doneAt >= 0 && t >= doneAt)

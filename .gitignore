@@ -12,6 +12,7 @@ dist/
 
 # Local user data and credentials
 *.json
+!raybear-hestia/manifest.json
 *.dat
 *.log
 *.bak

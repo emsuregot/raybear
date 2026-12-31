@@ -39,6 +39,8 @@ static class Startup
             log = Path.Combine(Path.GetTempPath(), "raybear-startup.log");
             if(args.Length==1 && args[0].StartsWith("--yasb-",StringComparison.Ordinal))return Launcher.SignalYasb(args[0]);
             if(args.Length>0 && args[0]=="--finish")return Launcher.FinishHelper(args);
+            if(args.Length>0 && (args[0]=="--setup-config" || args[0]=="--setup-state" || args[0]=="--setup-remove"))
+                return Setup.Run(args);
             Native.InitDisplay();
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += (s, e) => Report(e.Exception);

@@ -7,7 +7,7 @@ using System.Collections.Generic;
 
 internal static class Vault
 {
-    public static string Create(string dir,string title,string body)
+    public static string Create(string dir,string title,string body,string header="")
     {
         title=title.Trim();
         if(title.EndsWith(".md",StringComparison.OrdinalIgnoreCase))title=title.Substring(0,title.Length-3);
@@ -15,10 +15,11 @@ internal static class Vault
            Regex.IsMatch(title,@"[<>:""/\\|?*\x00-\x1F]|^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\.|$)",RegexOptions.IgnoreCase))
             throw new ArgumentException("Use a simple note title without paths or special characters");
         string path=Path.Combine(dir,title+".md");
-        if(File.Exists(path))throw new IOException("Note already exists · use !notes to open it");
+        if(File.Exists(path))throw new IOException("Note already exists · choose another title");
         using(var file=new FileStream(path,FileMode.CreateNew,FileAccess.Write))
         using(var writer=new StreamWriter(file,new UTF8Encoding(false)))
         {
+            if(header.Length>0)writer.WriteLine(header);
             writer.WriteLine("# "+title);
             if(body.Length>0){writer.WriteLine();writer.WriteLine(body);}
         }

@@ -51,8 +51,18 @@ public class PanelArt : IDisposable
             if(node!=recency.First){recency.Remove(node);recency.AddFirst(node);}
             return cache[path];
         }
+        if(DeferIcons)return null;
+        return StoreIcon(path,IconLoader(path));
+    }
+    static readonly Lazy<Bitmap> ObsidianLogo=new Lazy<Bitmap>(delegate {
+        using(var stream=typeof(PanelArt).Assembly.GetManifestResourceStream("obsidian.png"))
+        using(var img=new Bitmap(stream))return new Bitmap(img);
+    });
+    internal bool DeferIcons;
+    internal bool MissingIcon(string path){return !cache.ContainsKey(path);}
+    internal Bitmap StoreIcon(string path,Bitmap image)
+    {
         TrimIcons(63);
-        var image=IconLoader(path);
         iconNodes[path]=recency.AddFirst(path);
         cache[path]=image;
         return image;
@@ -169,7 +179,10 @@ public class PanelArt : IDisposable
                     var b = new SolidBrush(Theme.Current.Selection)) g.FillPath(b, path);
             Bitmap icon = null;
             if(Pack=="Native" && !e.Indexed && e.Path!=null)icon=CachedIcon(e.Path);
-            if (e.Clip != null && e.Clip.Thumb != null)
+            if(e.Glyph==Bridge.Logo || e.Kind=="Obsidian" ||
+               (e.Kind=="Application" && String.Equals(e.Name,"Obsidian",StringComparison.OrdinalIgnoreCase)))
+                g.DrawImage(ObsidianLogo.Value,IconBox(i));
+            else if (e.Clip != null && e.Clip.Thumb != null)
             {
                 var img = e.Clip.Thumb;
                 int size = Px(28), w = Math.Max(1, size * img.Width / Math.Max(img.Width, img.Height)),

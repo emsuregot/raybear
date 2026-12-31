@@ -22,19 +22,28 @@ public partial class Options
         return !String.IsNullOrWhiteSpace(s) && s.Length<=16 && !s.Any(c=>Char.IsWhiteSpace(c)||Char.IsControl(c));
     }
     public void Normalize(){
-        NormalizeBar();NormalizeSearch();
+        NormalizeSearch();
+        foreach(var map in new[]{Shortcuts,Aliases}){
+            if(map==null)continue;
+            foreach(var id in map.Keys.Where(x=>x.StartsWith("bar:")).ToList()){
+                string next="sys:"+id.Substring(4);
+                if((id=="bar:mic" || id=="bar:wallpaper") && !map.ContainsKey(next))map[next]=map[id];
+                map.Remove(id);
+            }
+        }
+        Pins.RemoveAll(x=>x.StartsWith("bar:"));
         if(Quicklinks==null)Quicklinks=new List<Quicklink>();
         Quicklinks=Quicklinks.Where(l=>l!=null&&l.Error()==null).GroupBy(l=>l.Id).Select(g=>g.First()).ToList();
         if(!Valid(Prefix))Prefix="!";if(Hidden==null)Hidden=new List<string>();if(Disabled==null)Disabled=new List<string>();}
     public string Display(string text){return text.StartsWith("!",StringComparison.Ordinal)?Prefix+text.Substring(1):text;}
-    static readonly HashSet<string> verbs=new HashSet<string>(("add today tomorrow week agenda free todo note notes daily spotify song album playlist remind ai ask fix rewrite summarise summarize translate code email").Split(' '),StringComparer.OrdinalIgnoreCase);
+    static readonly HashSet<string> verbs=new HashSet<string>(("add today tomorrow week agenda free todo note notes daily mic find blog clip inbox random obsidian sync theatron bibliotheca publish drafts recent spotify song album playlist remind ai ask fix rewrite summarise summarize translate code email").Split(' '),StringComparer.OrdinalIgnoreCase);
     public string ParseCommand(string text)
     {
         if(text.StartsWith(Prefix,StringComparison.Ordinal)){
             string tail=text.Substring(Prefix.Length);
             string verb=tail.Split(new[]{' ','\t'},2)[0];
             // Keep existing quicklinks with these names valid. LinkQuery runs first.
-            if(BarVerbs.Contains(verb,StringComparer.OrdinalIgnoreCase) || verbs.Contains(verb) || verb.Equals("play",StringComparison.OrdinalIgnoreCase) ||
+            if(verbs.Contains(verb) || verb.Equals("play",StringComparison.OrdinalIgnoreCase) ||
                verb.Equals("pomo",StringComparison.OrdinalIgnoreCase) || verb.Equals("focus",StringComparison.OrdinalIgnoreCase) ||
                verb.Equals("caffeine",StringComparison.OrdinalIgnoreCase))return "!"+tail;
         }
@@ -43,7 +52,6 @@ public partial class Options
     }
     public string Group(string name)
     {
-        if(name.StartsWith("bar:"))return "Desktop bar";
         if(name=="!caffeine")return "Tools";
         if(name=="!remind" || name=="reminders:list")return "Reminders";
         if(name.StartsWith("files:"))return "Files";
@@ -68,7 +76,6 @@ public partial class Options
     {
         if(e.Kind!="Command")return true;
         string group=Group(e.Id);
-        if(group=="Desktop bar")return DesktopBar || e.Id=="bar:toggle";
         if(group=="Spotify")return ExtensionsEnabled && SpotifyEnabled;
         if(group=="Clipboard")return !Minimal||History;
         if(group=="AI")return !Minimal||AIEnabled;
@@ -78,7 +85,6 @@ public partial class Options
     {
         if(e.Kind!="Command")return true;
         if(Hidden.Contains(e.CommandId==null?e.Name:e.CommandId.Split(new[]{"  ·  "},StringSplitOptions.None)[0]))return false;
-        if(Group(e.Id)=="Desktop bar" && !DesktopBar)return false;
         if(Minimal && Group(e.Id)=="Raybear" && !Pins.Contains(e.Id))
             return query.Length>=3 && (e.Name.StartsWith(query,StringComparison.OrdinalIgnoreCase) ||
                 (e.Name=="raybear:settings" && "settings".StartsWith(query,StringComparison.OrdinalIgnoreCase)) ||
@@ -195,7 +201,7 @@ internal sealed class ToggleStates
         switches=new[] { o.Sounds, o.Pomodoro, o.NowPlaying, o.Ranking, !o.Minimal,
             o.History, o.Images, o.Compact, o.Indicators, o.Transparent, o.AIEnabled,
             o.ExtensionsEnabled, o.ObsidianEnabled, o.SpotifyEnabled, o.SpotifyBackground, o.QuicklinksEnabled,
-            o.HourRanking,o.IndexFiles,o.IndexText,o.InlinePreview,o.RecentDocs,o.BarClicks,o.LowCpu,o.AutoUpdates,o.DesktopBar,o.BarAllScreens,o.BarSync,o.BarEffects,o.BarSeconds,o.BarPills,o.BarMicKeys,o.YasbEnabled,o.BarMediaScroll,o.BarMediaTint,o.BarFullTitle,o.BarYasbMedia,o.BarYasbScroll,o.Spectrum }.Concat(Options.BrowserNames.Select(o.Browsers.Contains)).Concat(Options.Groups.Select(o.On)).Concat(Options.BarWidgets.Select(o.HasWidget)).ToArray();
+            o.HourRanking,o.IndexFiles,o.IndexText,o.InlinePreview,o.RecentDocs,o.LowCpu,o.AutoUpdates,o.YasbEnabled }.Concat(Options.BrowserNames.Select(o.Browsers.Contains)).Concat(Options.Groups.Select(o.On)).ToArray();
     }
     internal bool? CueSince(ToggleStates previous)
     {

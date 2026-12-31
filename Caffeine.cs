@@ -41,7 +41,6 @@ partial class Launcher
             Notice("Windows could not change the sleep request");
             return;
         }
-        if(awake!=enable)BarEvent(enable?"Caffeine · On":"Caffeine · Off");
         awake=enable;
         caffeineUntil=enable && seconds>0 ? DateTime.UtcNow.AddSeconds(seconds).Ticks : 0;
         UpdatePulse();

@@ -64,6 +64,11 @@ class Checks
         using(var art=new PanelArt("DejaVu Sans Mono",2)){
             int reads=0;
             art.IconLoader=path=>{reads++;return new Bitmap(40,40);};
+            art.DeferIcons=true;
+            Check(art.CachedIcon("slow")==null && reads==0,"paint cannot invoke shell loader");
+            art.StoreIcon("slow",new Bitmap(40,40));
+            Check(art.CachedIcon("slow")!=null && reads==0,"deferred result available on repaint");
+            art.TrimIcons(0);art.DeferIcons=false;
             for(int i=0;i<80;i++)art.CachedIcon("app"+i);
             Check(art.CachedIcons==64 && reads==80,"bounded icon cache");
             var retained=art.CachedIcon("app16");
@@ -74,9 +79,9 @@ class Checks
             art.TrimIcons(0);
             Check(art.CachedIcons==0,"release icon cache");
         }
-        double half=BarLayout.FocusBlend(8);
-        Check(Math.Abs(1-(1-half)*(1-half)-BarLayout.FocusBlend(16))<1e-8,"focus animation frame independence");
-        Check(BarLayout.FocusBlend(-1)==0 && BarLayout.FocusBlend(1200)<=1,"focus blend bounded");
+        double half=PopupLayout.FocusBlend(8);
+        Check(Math.Abs(1-(1-half)*(1-half)-PopupLayout.FocusBlend(16))<1e-8,"focus animation frame independence");
+        Check(PopupLayout.FocusBlend(-1)==0 && PopupLayout.FocusBlend(1200)<=1,"focus blend bounded");
         Entry a=new Entry("Alpha 2",null),b=new Entry("Alpha 1",null),c=new Entry("Alpha",null);
         var list=new[]{a,b,c};
         var cfg=Options.Fresh();
@@ -96,8 +101,6 @@ class Checks
     {
         var o=Options.Fresh();
         Check(!o.IndexOn() && !o.Ranking && !o.HourRanking && !o.InlinePreview,"private search defaults");
-        Check(BarLayout.ClickStrength(0)==0 && BarLayout.ClickStrength(45)==1 && BarLayout.ClickStrength(210)==0,"bar press endpoints");
-        Check(BarLayout.ClickStrength(22)>BarLayout.ClickStrength(10) && BarLayout.ClickStrength(100)>BarLayout.ClickStrength(180),"bar press easing");
         var h=new Hit();
         h.Record(DateTime.UtcNow.Ticks,23,false,true);
         Check(h.Weight==0 && h.Context(0)==.3 && h.Context(23)==1 && h.Context(12)==0,"hour rollover");
@@ -200,7 +203,29 @@ class Checks
             Vault.Create(System.IO.Directory.CreateDirectory(System.IO.Path.Combine(dir,"Class")).FullName,"Physics","test");
             Vault.Create(System.IO.Directory.CreateDirectory(System.IO.Path.Combine(dir,".trash")).FullName,"Physics","test");
             Check(Vault.Find(dir,"PHYS").Count==1 && Vault.Find(dir,"").Count==2,"recursive search skips trash");
+            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(dir,".obsidian"));
+            var draft=Hestia.Capture(dir,"blog","Camera | Some text","");
+            Check(System.IO.File.ReadAllText(draft).StartsWith("---\ndraft: true\npublish: post"),"blog draft header");
+            Check(Hestia.Lookup(dir,"drafts","",()=>false).Single()==draft,"only draft frontmatter");
+            Check(Hestia.Lookup(dir,"find","some text",()=>false).Single()==draft,"find body");
+            Check(Hestia.Lookup(dir,"find","Class",()=>false).Count==1,"folder search");
+            Check(Hestia.Lookup(dir,"find","#tag",()=>false).Count==1,"inline tag search");
+            var clip=Hestia.Capture(dir,"clip","Snippet","copied text");
+            Check(Hestia.Lookup(dir,"inbox","",()=>false).Single()==clip,"Inbox capture");
+            var video=Hestia.Capture(dir,"theatron","Film","https://youtu.be/example");
+            Check(Hestia.Lookup(dir,"find","#youtube",()=>false).Single()==video,"Theatron frontmatter tags");
+            Check(Hestia.Capture(dir,"bibliotheca","Title | https://example.org/","").Contains("Bibliotheca"),"article path");
+            Check(Hestia.Lookup(dir,"random","",()=>false).Count==1,"one random note");
+            Check(Hestia.Lookup(dir,"recent","",()=>true).Count==0,"cancel a query");
+            block=false;
+            try{Hestia.Capture(dir,"theatron","bad","https://youtube.com.example.org");}catch(ArgumentException){block=true;}
+            Check(block,"reject unrelated video host");
+            var opts=Options.Fresh();opts.Prefix=".";
+            Check(!opts.ObsidianEnabled && Hestia.Commands.All(x=>opts.ParseCommand("."+x)=="!"+x),"vault off and custom prefix");
+            opts.Shortcuts["bar:mic"]="Alt+M";opts.Pins.Add("bar:toggle");opts.Normalize();
+            Check(opts.Shortcuts["sys:mic"]=="Alt+M" && opts.Pins.Count==0,"migrate mic and remove bar pin");
         }finally{System.IO.Directory.Delete(dir,true);}
+        BridgeChecks.Run(Check);
         var day=new DateTime(2027,1,4);
         int page=0;
         var data=GoogleCalendar.List(null,day,day.AddDays(1),"class & work",System.Threading.CancellationToken.None,url=>{
@@ -372,37 +397,15 @@ class Checks
     {
         var night=Theme.Parse(Theme.Presets["Midnight.css"]);
         Check(night.Background.ToArgb()==Color.Black.ToArgb() && night.EffectiveFont("Other").Contains("Fira Code"),"bar Midnight font and black");
-        Check(BarLayout.WindowCommand(false,true)==0xF020,"task click minimizes foreground");
-        Check(BarLayout.WindowCommand(true,false)==0xF120,"restore minimized task");
-        Check(BarLayout.WindowCommand(true,true)==0xF120,"minimized takes priority");
-        Check(BarLayout.WindowCommand(false,false)==0,"focus background task");
-        var shape=Options.Fresh();
-        shape.BarOrder=new List<string>{"Control","Volume","Volume","bad"};
-        shape.NormalizeBar();
-        Check(shape.BarOrder.Count==Options.RightWidgets.Length && shape.BarOrder[0]=="Control" && !shape.BarOrder.Contains("bad"),"restore missing widgets without duplicates");
-        Check(!shape.MoveWidget("Control",-1) && shape.MoveWidget("Control",1) && shape.BarOrder[1]=="Control","widget move within bounds");
-        Check(!shape.MoveWidget("Clock",1),"fixed center clock");
-        shape.Preset(true);
-        Check(shape.BarTop==6 && shape.BarSides==10 && shape.BarRadius==12,"floating preset");
-        Check(BarLayout.Inset(new Rectangle(-1920,0,1920,40),10,6)==new Rectangle(-1910,6,1900,34),"floating reserved area");
-        shape.Preset(false);
-        Check(shape.BarTop==0 && shape.BarSides==0 && shape.BarRadius==0,"square preset");
-        shape.BarTop=-2;shape.BarSides=300;shape.BarMotion=5000;shape.NormalizeBar();
-        Check(shape.BarTop==0 && shape.BarSides==64 && shape.BarMotion==400,"limit bar spacing and speed");
-        Check(BarLayout.Reveal(0,false)==0 && BarLayout.Reveal(1,false)==1 && BarLayout.Reveal(1,true)==0,"toggle endpoints");
-        Check(BarLayout.Reveal(.5,false)>.5 && BarLayout.Reveal(.5,true)>.5,"toggle easing");
-        Check(BarLayout.CoverSize(34,5,30,220,60,true)==24,"complete square cover");
-        Check(BarLayout.CoverSize(34,5,30,64,60,true)==0,"narrow bar keeps title space");
-        Check(BarLayout.CoverSize(68,10,60,440,120,true)==48,"high DPI cover");
-        Check(BarLayout.CoverSize(34,5,30,220,60,false)==0,"missing artwork leaves no gap");
-        Check(BarLayout.FitCover(600,600,144)==new Rectangle(0,0,144,144),"square art fills tile");
-        Check(BarLayout.FitCover(1920,1080,144)==new Rectangle(0,31,144,81),"wide art keeps aspect ratio");
-        Check(BarLayout.FitCover(300,600,144)==new Rectangle(36,0,72,144),"portrait art keeps aspect ratio");
-        int mediaDir=1,mediaPos=0;
-        foreach(int expected in new[]{2,4,5,3,1,0,2}){
-            mediaPos=BarLayout.ScrollStep(mediaPos,5,2,ref mediaDir);
-            Check(mediaPos==expected,"media viewport reaches exact endpoints");
-        }
+        Check(PopupLayout.WindowCommand(false,true)==0xF020,"task click minimizes foreground");
+        Check(PopupLayout.WindowCommand(true,false)==0xF120,"restore minimized task");
+        Check(PopupLayout.WindowCommand(true,true)==0xF120,"minimized takes priority");
+        Check(PopupLayout.WindowCommand(false,false)==0,"focus background task");
+        Check(PopupLayout.Reveal(0,false)==0 && PopupLayout.Reveal(1,false)==1 && PopupLayout.Reveal(1,true)==0,"toggle endpoints");
+        Check(PopupLayout.Reveal(.5,false)>.5 && PopupLayout.Reveal(.5,true)>.5,"toggle easing");
+        Check(PopupLayout.FitCover(600,600,144)==new Rectangle(0,0,144,144),"square art fills tile");
+        Check(PopupLayout.FitCover(1920,1080,144)==new Rectangle(0,31,144,81),"wide art keeps aspect ratio");
+        Check(PopupLayout.FitCover(300,600,144)==new Rectangle(36,0,72,144),"portrait art keeps aspect ratio");
         Check(LauncherInput.CanFocus(true,true,false,true),"resume typing on active settings page");
         Check(!LauncherInput.CanFocus(false,true,false,true),"never reopen hidden search");
         Check(!LauncherInput.CanFocus(true,false,false,true),"do not interrupt a modal dialog");
@@ -429,61 +432,9 @@ class Checks
               !AppWatch.Launchable("Test.lnk.tmp"),"ignore unrelated files and uninstallers");
         Check(AppWatch.Roots.Length==4 && AppWatch.Roots.Count(AppWatch.Recursive)==2 &&
               !AppWatch.Recursive(Environment.SpecialFolder.DesktopDirectory),"watch Start Menu trees and desktop roots");
-        var eco=new Options{BarYasbScroll=true};
-        eco.CycleVisualizer();
-        Check(eco.ShowMeter() && eco.AnimateMedia(),"normal widget settings");
-        eco.LowCpu=true;
-        Check(!eco.ShowMeter() && !eco.AnimateMedia(),"pause expensive widgets");
-        Check(eco.MediaDelay(false,false,false)==2000 && eco.MediaDelay(true,true,false)==700,"economy media cadence");
-        Check(eco.MediaDelay(true,true,true)==250,"fast controls remain available");
-        Check(eco.TaskPeriod()==8 && eco.AppFallbackDelay()==180000,"bounded background checks");
-        var restoredEco=new JavaScriptSerializer().Deserialize<Options>(new JavaScriptSerializer().Serialize(eco));
-        Check(restoredEco.LowCpu && restoredEco.Spectrum && restoredEco.BarYasbScroll,"preserve visualizer preferences");
-        restoredEco.LowCpu=false;
-        Check(restoredEco.ShowMeter() && restoredEco.AnimateMedia(),"restore visualizer and scrolling");
-        var silenceTest=new BandAnalyzer(48000);var silentLevels=new float[8];
-        for(int n=0;n<1024;n++)silenceTest.Push(1);
-        silenceTest.Silence(4800);silenceTest.Analyze(silentLevels);
-        Check(silentLevels.Max()==0,"clear silent capture buffer");
         SignInTests();
         PolishChecks();
         SmartChecks();
-        var modes=Options.Fresh();
-        modes.SelectProvider(true,false);Check(modes.DesktopBar && !modes.YasbEnabled,"native only");
-        modes.SelectProvider(false,true);Check(!modes.DesktopBar && modes.YasbEnabled,"YASB only");
-        modes.DesktopBar=true;modes.NormalizeBar();
-        Check(!modes.DesktopBar && modes.YasbEnabled,"old dual configuration chooses YASB");
-        modes.SelectProvider(false,false);Check(!modes.DesktopBar && !modes.YasbEnabled,"both bars off");
-        Check(modes.VisualizerMode()=="Off","meter disabled by default");
-        modes.CycleVisualizer();Check(modes.VisualizerMode()=="Spectrum","opt in spectrum");
-        modes.CycleVisualizer();Check(modes.VisualizerMode()=="Level","lightweight level option");
-        modes.CycleVisualizer();Check(modes.VisualizerMode()=="Off","disable audio meter");
-        foreach(int rate in new[]{44100,48000}){
-            foreach(int hz in new[]{0,80,440,1000,4000,10000}){
-                var fft=new BandAnalyzer(rate);var levels=new float[8];
-                for(int sample=0;sample<1024;sample++)fft.Push(.25*Math.Sin(2*Math.PI*hz*sample/rate));
-                fft.Analyze(levels);
-                int band=Array.IndexOf(levels,levels.Max());
-                Check(hz==0?levels.Max()==0:levels.Max()>.1 && (hz==80?band<=1:hz==440?band==2||band==3:hz==1000?band==4:hz==4000?band==6:band==7),"spectrum "+rate+" Hz playback tone "+hz);
-            }
-        }
-        var tile=new Rectangle(28,3,141,28);
-        Check(BarLayout.Overlay(tile,3)==new Rectangle(25,0,147,34),"art shade overlaps all four edges");
-        var names=Options.Fresh();
-        Check(names.BarYasbMedia && names.BarYasbScroll && !names.BarFullTitle && !names.DesktopBar,"native defaults independent of integration");
-        Check(BarLayout.AppName("firefox.exe")=="Firefox","browser process only");
-        Check(BarLayout.AppName("Code")=="VS Code","editor label");
-        Check(BarLayout.AppName("msedge")=="Edge","short Edge label");
-        Check(BarLayout.AppName("spotify")=="Spotify","music label");
-        Check(BarLayout.AppName("myApp.exe")=="MyApp","generic process");
-        Check(BarLayout.AppName("")=="Desktop","desktop fallback");
-        Check(BarLayout.LoopStep(0,2,17)==2 && BarLayout.LoopStep(16,2,17)==0,"left scrolling loop wraps");
-        var quiet=Options.Fresh();
-        Check(!quiet.YasbEnabled && !quiet.BarMediaTint && !quiet.BarMediaScroll && quiet.BarMediaMode==0,"no YASB or moving text at install");
-        quiet.NextMediaMode();Check(quiet.BarMediaMode==1,"title only");
-        quiet.NextMediaMode();Check(quiet.BarMediaMode==2,"artist optional");
-        quiet.NextMediaMode();Check(quiet.BarMediaMode==0,"return to cover only");
-        quiet.BarMediaMode=-4;quiet.NormalizeBar();Check(quiet.BarMediaMode==0,"sanitize media mode");
         foreach(var newline in new[]{"\n","\r\n"}){
             string yaml=String.Join(newline,new[]{"bars:","  status-bar:","    widgets:","      left: [\"tasks\"]","widgets:","  tasks:","    type: task"});
             string exe=@"C:\My Apps\Jeff's\raybear.exe";
@@ -494,61 +445,6 @@ class Checks
             Check(duplicate,"prevent duplicate YASB widgets");
             bool changed=false;try{YasbConfig.Change(added.Replace("--yasb-control","custom"),exe,true);}catch(FormatException){changed=true;}
             Check(changed,"preserve manual widget edits");
-        }
-        var micOptions=Options.Fresh();
-        Check(!micOptions.UseMicDefaults(),"no mic keys without bar");
-        micOptions.DesktopBar=true;
-        Check(micOptions.UseMicDefaults(),"bar mic shortcuts enabled");
-        micOptions.Shortcuts["bar:mic"]="Ctrl+F10";
-        Check(!micOptions.UseMicDefaults(),"explicit mic shortcut wins");
-        micOptions.Shortcuts.Clear();micOptions.BarMicKeys=false;
-        Check(!micOptions.UseMicDefaults(),"opt out of mic shortcuts");
-        Check(BarLayout.MediaLabel("Song","Artist",false)=="Song - Artist","YASB full label");
-        Check(BarLayout.MediaLabel("Song","Artist",true)=="Song","alternate label");
-        Check(BarLayout.MediaLabel("Song","",false)=="Song","artist missing");
-        Check(BarLayout.MediaLabel("","Artist",false)=="","empty session hidden");
-        Check(BarLayout.Popup(new Rectangle(0,34,1920,1046),new Rectangle(1870,0,30,34),390,444,6)==new Point(1510,40),"right dropdown alignment");
-        Check(BarLayout.Popup(new Rectangle(-1280,34,1280,720),new Rectangle(-1260,0,28,34),360,208,6)==new Point(-1280,40),"secondary display clamp");
-        var bar=Options.Fresh();
-        Check(!bar.DesktopBar && bar.BarHeight==34 && bar.BarRadius==0 && bar.BarTop==0,"flush default bar");
-        Check(!bar.VisibleInSearch(new Entry("bar:toggle",null),"bar"),"no bar in fresh app results");
-        Check(bar.HasWidget("Clock") && !bar.HasWidget("Visualizer"),"default clock and optional peaks");
-        bar.Prefix=".";
-        foreach(string name in Options.BarVerbs)
-            Check(bar.ParseCommand("."+name+" 12")=="!"+name+" 12","bar prefix "+name);
-        Check(bar.ParseCommand(".barista")==".barista","exact verb only");
-        Check(bar.ParseCommand(".play music")=="!play music","no Spotify command collision");
-        bar.DesktopBar=true;
-        Check(bar.VisibleInSearch(new Entry("bar:control",null),"bar"),"bar can be found");
-        bar.BarHeight=-60;bar.BarGap=100;bar.BarRadius=-1;
-        bar.BarHidden=new List<string>{"Clock","Clock","bad"};
-        bar.BarWorkspaces["study"]=new List<string>{"A","A","B",""};
-        bar.Normalize();
-        Check(bar.BarHeight==28 && bar.BarGap==12 && bar.BarRadius==0,"layout safety limits");
-        Check(bar.BarHidden.Count==1 && !bar.HasWidget("Clock"),"widget cleanup");
-        Check(bar.BarWorkspaces["study"].Count==2,"workspace app normalization");
-        var saver=new JavaScriptSerializer();
-        var restoredBar=saver.Deserialize<Options>(saver.Serialize(bar));
-        restoredBar.Normalize();
-        Check(restoredBar.DesktopBar && !restoredBar.HasWidget("Clock") && restoredBar.BarWorkspaces.ContainsKey("study"),"bar settings saved");
-        int percent;
-        Check(Options.Percentage("0",out percent) && Options.Percentage("100",out percent),"volume edge values");
-        Check(!Options.Percentage("-1",out percent) && !Options.Percentage("101",out percent) && !Options.Percentage("1.5",out percent),"reject invalid volume");
-        var oldBar=new ToggleStates(bar);
-        bar.DesktopBar=false;
-        Check(new ToggleStates(bar).CueSince(oldBar)==null,"silent bar when sounds off");
-        foreach(int width in new[]{320,640,1024,1366,1920,2560,3840})
-        foreach(int factor in new[]{1,2}){
-            int middle=BarLayout.ClockWidth(width,154*factor);
-            int limit=(width+middle)/2+6*factor;
-            int edge=width-6*factor;
-            bool fits=true;
-            foreach(int request in new[]{30,30,30,68,67,30,30,84,194,36,30,30,30,30}){
-                int previous=edge;
-                int x=BarLayout.TakeRight(ref edge,limit,request*factor,4*factor);
-                fits&=x==-1?edge==previous:x>=limit && (x+request*factor)<=previous;
-            }
-            Check(fits,"bar right group stays clear of clock "+width+" x"+factor);
         }
         var settings=Options.Fresh();
         var muted=new ToggleStates(settings);

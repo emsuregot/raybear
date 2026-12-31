@@ -46,6 +46,18 @@ Obsidian|!note|Save a note with text|!note Title | Your text
 Obsidian|!notes|Browse vault notes
 Obsidian|!notes|Search note titles|!notes Physics
 Obsidian|!daily|Open today’s daily journal
+Obsidian|!find|Search paths, tags and text|!find physics
+Obsidian|!blog|Create a blog draft|!blog Title
+Obsidian|!clip|Save clipboard text to Inbox
+Obsidian|!inbox|Browse Inbox
+Obsidian|!recent|Recently changed notes
+Obsidian|!drafts|Browse drafts
+Obsidian|!random|Pick a random note
+Obsidian|!obsidian|Open vault
+Obsidian|!sync|Review Git sync in Obsidian
+Obsidian|!publish|Open JEFFNET dashboard
+Obsidian|!theatron|Capture a YouTube link
+Obsidian|!bibliotheca|Capture an article link
 Spotify|!spotify|Search in the app|!spotify Radiohead
 Spotify|!play|Search tracks or play in background|!play Reckoner
 Spotify|!song|Alternate track search|!song Reckoner
@@ -62,19 +74,7 @@ Clipboard|clipboard:history|Browse text and images
 Clipboard|clipboard:toggle|Turn recording on or off
 Clipboard|clipboard:images|Toggle image capture
 Clipboard|clipboard:clear|Clear clipboard history
-Desktop bar|!bar|Desktop bar settings
-Desktop bar|!bar|Show the bar|!bar show
-Desktop bar|!bar|Hide the bar|!bar hide
-Desktop bar|!bar|Edit bar CSS|!bar edit
-Desktop bar|!bar|Reload the bar|!bar reload
-Desktop bar|!control|Control center
-Desktop bar|!mic|Toggle microphone
-Desktop bar|!volume|Set volume|!volume 50
-Desktop bar|!brightness|Supported displays|!brightness 70
-Desktop bar|!notifications|Recent bar events
-Desktop bar|!music|Media controls
-Desktop bar|!workspace|Manage app groups and switch windows
-Desktop bar|!workspace|Create a workspace|!workspace add study
+System|!mic|Toggle microphone
 Pomodoro|!pomo|Start focus or manage timer
 Pomodoro|!focus|Start a custom session|!focus 50m 10m
 Pomodoro|!pomo|Focus, short break, long break|!pomo 25m 5m 15m

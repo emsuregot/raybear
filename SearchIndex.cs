@@ -10,7 +10,6 @@ using System.Web.Script.Serialization;
 public partial class Options
 {
     public bool HourRanking,IndexFiles,IndexText,RecentDocs,InlinePreview;
-    public bool BarClicks=true;
     public List<string> Pins=new List<string>(),Browsers=new List<string>(),SearchFolders=new List<string>();
     public static readonly string[] BrowserNames={"Firefox","Zen","Chrome","Edge"};
     public bool IndexOn(){return IndexFiles || IndexText || RecentDocs || Browsers.Count!=0;}

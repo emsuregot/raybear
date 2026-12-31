@@ -74,13 +74,11 @@ partial class Launcher
         if (!Save(config,opt)) { opt.ThemeFile = previous; fresh.Dispose(); return; }
         var oldArt=art;
         art=fresh;
-        input.Font=hint.Font=art.Title;
+        input.Font=art.Title;
         oldArt.Dispose();
         Theme.Current = next;
-        if(opt.DesktopBar && opt.BarSync)QueueBarReload();
-        BackColor = input.BackColor = hint.BackColor = next.Background;
+        BackColor = input.BackColor = next.Background;
         input.ForeColor = next.Text;
-        hint.ForeColor = next.Muted;
         if (chat != null && !chat.IsDisposed) chat.ApplyPalette();
         SetPage(ThemeEntries(), "themes   /   choose a palette", "", 0);
         Invalidate(true);

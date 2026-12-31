@@ -1,4 +1,17 @@
-# Install Raybear on Windows
+# Install Raybear 1.2.0
+
+## Recommended for Windows 10 and 11
+
+1. Quit Raybear from its tray icon if it is already running. Leave your vault and settings where they are.
+2. Run Raybear-Setup.exe from a trusted source. This installer is unsigned. It requires .NET Framework 4.8 and uses your Windows account without an administrator prompt.
+3. Choose Install. On a new profile Raybear starts at sign-in, enables automatic updates and adds a Start menu shortcut. A desktop shortcut is optional. On upgrades, review the previous choices shown by setup, especially Automatic updates.
+4. Leave Open Raybear now checked and finish. Press Alt + Space, type an app name and press Enter. Use Ctrl + comma for settings.
+
+The installed executable lives in %LOCALAPPDATA%\Programs\Raybear. The separate profile in %LOCALAPPDATA%\raybear is shared with portable versions. Setup does not delete a portable copy. Avoid running both. When migrating, check that any pinned taskbar shortcut targets the installed copy. Setup makes a settings.json.before-setup.bak copy before changing your existing update preference.
+
+To remove an installed copy, quit the tray app and uninstall Raybear in Windows Settings → Apps. The profile, vault and Obsidian plugins remain. For optional Obsidian setup see HESTIA.md. Use Install or repair Hestia bridge to update an already installed bridge when needed.
+
+## Portable ZIP
 
 ## First launch
 
@@ -46,4 +59,4 @@ If the menu says publisher setup is required, you have a development build. Inst
 
 ## Data and removal
 
-Settings, themes, reminders and extension connections live under `%LOCALAPPDATA%\raybear`. Each person connects their own accounts. Use the extension settings to disconnect accounts and the cloud settings to remove saved keys. Turn off launch at sign-in, quit the tray app and remove the installation folder. Keep the separate data folder if you plan to reinstall.
+Settings, themes, reminders and extension connections live under `%LOCALAPPDATA%\raybear`. Each person connects their own accounts. Use the extension settings to disconnect accounts and the cloud settings to remove saved keys. For portable copies only, turn off launch at sign-in, quit the tray app and remove the portable folder. Keep the separate data folder if you plan to reinstall.

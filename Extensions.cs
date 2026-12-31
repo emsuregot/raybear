@@ -37,7 +37,7 @@ partial class Launcher
                 if(!opt.ExtensionsEnabled) StopPlayingBar();
                 BindKeys();SetPage(ExtensionRows(),ExtensionsPage,"",0);
             },"\uE713"),
-            new Entry("Obsidian",VaultMenu,"\uE8A5",VaultOn?"On":String.IsNullOrEmpty(opt.ObsidianVault)?"Set up":"Off","notes markdown daily"),
+            new Entry("Obsidian",VaultMenu,Bridge.Logo,VaultOn?"On":String.IsNullOrEmpty(opt.ObsidianVault)?"Set up":"Off","notes markdown daily"),
             new Entry("Spotify",MusicMenu,"♫",MusicOn?"On":"Off","albums songs playlists"),
             new Entry("Google Calendar",CalendarMenu,"\uE787",CalendarStatus,"events todo")
         };

@@ -1,9 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
-
-// Default capture and render endpoints. All access is on the bar's UI thread.
-internal sealed partial class BarAudio : IDisposable
-{
+internal static class EndpointAudio {
     [ComImport,Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Enumerator {}
     [ComImport,Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface Devices {
@@ -30,11 +27,6 @@ internal sealed partial class BarAudio : IDisposable
         void Mute([MarshalAs(UnmanagedType.Bool)]bool mute,IntPtr context);
         void Muted([MarshalAs(UnmanagedType.Bool)]out bool mute);
     }
-    [ComImport,Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface Meter { void GetPeakValue(out float value); }
-
-    Endpoint speaker,mic;
-    Meter meter;
     static void Drop(object o){if(o!=null && Marshal.IsComObject(o))Marshal.ReleaseComObject(o);}
     static T Open<T>(bool capture) where T:class
     {
@@ -46,27 +38,6 @@ internal sealed partial class BarAudio : IDisposable
             ep.Activate(ref id,23,IntPtr.Zero,out result);
             return (T)result;
         } finally { Drop(ep);Drop(dev); }
-    }
-    public void Dispose()
-    {
-        Drop(speaker);Drop(mic);Drop(meter);
-        speaker=mic=null;meter=null;
-    }
-    public int Read(bool capture,out bool muted)
-    {
-        muted=false;
-        try {
-            var e=capture?(mic??(mic=Open<Endpoint>(true))):(speaker??(speaker=Open<Endpoint>(false)));
-            float v;e.GetLevel(out v); e.Muted(out muted);
-            return (int)Math.Round(v*100);
-        } catch(Exception e){System.Diagnostics.Debug.WriteLine(e.Message);return -1;}
-    }
-    public float Peak()
-    {
-        try {
-            if(meter==null)meter=Open<Meter>(false);
-            float n;meter.GetPeakValue(out n);return Math.Max(0,Math.Min(1,n));
-        } catch(Exception e){System.Diagnostics.Debug.WriteLine(e.Message);return 0;}
     }
     public static string Change(bool capture,int? volume)
     {

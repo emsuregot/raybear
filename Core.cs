@@ -78,14 +78,13 @@ public class Entry
             return searchTags;
         }
     }
+    internal void WarmSearch(){
+        if(indexedName!=Name){indexedName=Name;searchName=Search.Clean(Name);typoName=null;words=null;}
+    }
     string[] words;
     internal string SearchName {
         get {
-            if(indexedName!=Name){
-                indexedName=Name;
-                searchName=Search.Clean(Name);
-                typoName=null; words=null;
-            }
+            WarmSearch();
             return searchName;
         }
     }

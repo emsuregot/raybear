@@ -79,14 +79,12 @@ partial class Launcher
         uint pid;
         GetWindowThreadProcessId(w.Handle,out pid);
         if(pid!=w.Pid || !IsWindowVisible(w.Handle))return;
-        int command=BarLayout.WindowCommand(IsIconic(w.Handle),Native.GetForegroundWindow()==w.Handle);
+        int command=PopupLayout.WindowCommand(IsIconic(w.Handle),Native.GetForegroundWindow()==w.Handle);
         // Ask the window to perform its own shell minimize or restore transition.
         if(command!=0 && !PostMessage(w.Handle,0x0112,(IntPtr)command,IntPtr.Zero)){
-            BarEvent("Window command blocked");return;
+            Notice("Window command blocked");return;
         }
         if(command!=0xF020)Native.SetForegroundWindow(w.Handle);
-        front=Native.GetForegroundWindow();
-        foreach(var strip in strips)strip.Invalidate();
     }
     void FocusWindow(DesktopWindow w)
     {

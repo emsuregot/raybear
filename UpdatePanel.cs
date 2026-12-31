@@ -33,8 +33,17 @@ partial class Launcher
             using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))output.Write(data,0,data.Length);
             File.Replace(temp,exe,exe+".previous");
             try{
-                if(restart)Process.Start(exe,"--restart"+(silent?" --hidden":""));
-            }catch{File.Replace(exe+".previous",exe,null);throw;}
+                if(restart){
+                    using(var child=Process.Start(exe,"--restart"+(silent?" --hidden":""))){
+                        if(child==null || (child.WaitForExit(10000) && child.ExitCode!=0))
+                            throw new IOException("Updated launcher exited during startup.");
+                    }
+                }
+            }catch{
+                File.Replace(exe+".previous",exe,null);
+                File.Delete(metadata);File.Delete(stage);
+                throw;
+            }
             try{File.Delete(metadata);File.Delete(stage);}catch(IOException){}
             return true;
         }catch(Exception ex){Startup.Trace("Update deferred "+ex.GetType().Name);return false;}
@@ -73,6 +82,13 @@ partial class Launcher
         if(Path.GetFileName(Application.ExecutablePath).Equals("raybear.exe",StringComparison.OrdinalIgnoreCase)){
             try{File.Delete(Application.ExecutablePath+".update.exe");}catch(IOException){}catch(UnauthorizedAccessException){}
         }
+        try{
+            if(File.Exists(Path.Combine(Application.StartupPath,"Uninstall.exe"))){
+                using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Raybear",true))
+                    if(key!=null && string.Equals(key.GetValue("InstallLocation") as string,Application.StartupPath,StringComparison.OrdinalIgnoreCase))
+                        key.SetValue("DisplayVersion",ReleaseInfo.Version);
+            }
+        }catch(Exception){Startup.Trace("Could not refresh installed version");}
         updateTimer.Tick+=delegate{if(opt.AutoUpdates)CheckUpdate(false);};
         updateTimer.Enabled=opt.AutoUpdates;
         if(opt.AutoUpdates)CheckUpdate(false);
@@ -110,16 +126,19 @@ partial class Launcher
                 string manifest=Encoding.UTF8.GetString(Release.Fetch("latest/download/raybear-update.json",8192));
                 var release=Release.Verify(manifest);
                 if(release==null)return null;
+                byte[] existing;
+                try{var pending=Staged(out existing);if(pending!=null && new Version(pending.version)>=new Version(release.version))return pending.version;}
+                catch(Exception){Startup.Trace("Replacing incomplete download");}
                 byte[] file=Release.Fetch("download/v"+release.version+"/raybear.exe",33554432);
                 if(Release.Digest(file)!=release.hash)throw new InvalidDataException("Update checksum mismatch");
                 File.WriteAllBytes(stage,file);File.WriteAllText(metadata,manifest);
                 return release.version;
             });
             if(IsDisposed||Disposing||(!manual&&!opt.AutoUpdates))return;
+            bool notify=!ready;
             ready=version!=null;
             updateState=ready?"Ready · "+version+" · restart to install":"Up to date · check again";
-            if(ready && !manual && opt.DesktopBar)BarEvent("Update ready · "+version);
-            else if(ready && !manual)tray.ShowBalloonTip(3500,"Raybear "+version,"Ready to install on restart. Open Settings → Updates.",ToolTipIcon.Info);
+            if(ready && !manual && notify)tray.ShowBalloonTip(3500,"Raybear "+version,"Ready to install on restart. Open Settings → Updates.",ToolTipIcon.Info);
         }catch(Exception ex){Startup.Trace("Update check "+ex.GetType().Name);updateState="Update unavailable · retry";}
         finally{checking=false;if(!IsDisposed&&!Disposing)RefreshUpdates();}
     }

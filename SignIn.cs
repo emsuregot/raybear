@@ -62,6 +62,21 @@ internal static class SignIn
         link.Arguments="--hidden";
         link.Save();
     }
+    internal static void RemoveOwned(string exe){
+        if(File.Exists(Shortcut)){
+            dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+            dynamic link=shell.CreateShortcut(Shortcut);
+            if(String.Equals((string)link.TargetPath,exe,StringComparison.OrdinalIgnoreCase))File.Delete(Shortcut);
+        }
+        using(var identity=WindowsIdentity.GetCurrent()){
+            string name="Raybear sign-in "+identity.User.Value;
+            dynamic service=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));
+            service.Connect();
+            dynamic folder=service.GetFolder(@"\");
+            dynamic task=Existing(folder,name);
+            if(task!=null && Targets(task,exe))folder.DeleteTask(name,0);
+        }
+    }
     internal static string Apply(string mode,string exe)
     {
         if(mode=="Standard")Standard(exe);
